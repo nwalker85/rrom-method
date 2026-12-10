@@ -8,7 +8,7 @@ When `jarvis.ravenhelm.dev` started throwing HTTP 502 Bad Gateway errors on `odi
 
 Every engineering estate starts in that mud. You stand up a single box (`odin` or `hrafngud`), run `docker compose up -d`, and ship by SSHing in or letting a webhook rebuild `:latest`. The mistake is either staying in Tier 0 until fifty services are colliding on unpinned tags, or swinging to the opposite extreme (the Hal Problem: rewiring the entire house to change a lightbulb by trying to stand up hardware-token MFAA elevation and three-node K3s GitOps before shipping a single service).
 
-Just as the Ravenhelm Linear Operations Methodology (RLOM) scales work tracking from a solo workbench to a multi-contract enterprise, the Ravenhelm Release Operations Methodology (RROM) climbs a four-tier physical custody ladder. In the Ravenhelm estate, **Project Factory** encodes these tiers directly into repository scaffolding so new services inherit the right release machinery on day one.
+Just as the Ravenhelm Operations Methodology for Demand & Intent (RLOM) scales work tracking from a solo workbench to a multi-contract enterprise, the Ravenhelm Release Operations Methodology (RROM) climbs a four-tier physical custody ladder. In the Ravenhelm estate, **Project Factory** encodes these tiers directly into repository scaffolding so new services inherit the right release machinery on day one.
 
 | Maturity Tier | Organizational Scale | Core Capability & Milestone Invariant |
 | :--- | :--- | :--- |
@@ -407,7 +407,7 @@ Under **RP-10 (Merge-Then-Deploy)**, approval to merge a PR is approval to drive
 
 - **Gate 3.1 (GitOps Exclusivity):** Out-of-band `kubectl edit` mutations on `Norns` are automatically overwritten by Argo CD `selfHeal`.
 - **Gate 3.2 (Dual-Rail Lockstep Gate):** Dual-surface repos (`Ullr`, `Yager`) must ship Rail A and Rail B in the same release cycle.
-- **Gate 3.3 (Live Daemon Proof Gate):** Closure requires querying the live daemon socket (never a UI that falls back to mock data) and recording the output in the Linear validation comment.
+- **Gate 3.3 (Live Daemon Proof Gate):** Closure requires querying the live daemon socket (never a UI that falls back to mock data) and recording the output in the `ytask` validation comment.
 
 ### 6. Operational Guarantees Unlocked
 
