@@ -214,7 +214,7 @@ scripts/release-pr.sh <build-id> <semver-tag>
 
 ### Gate Lock A: The Source Parity Guard (`check-release-source-parity.sh`)
 
-![Diagram 3: Source Parity Triangle](diagram3-parity-triangle)
+![Diagram 3: Source Parity Triangle](../../diagrams/diagram3-parity-triangle-dark.svg)
 
 Under **RP-5 (Parity Precedes Promotion)**, a release pull request is forbidden from modifying application source files. Because compilation happened once at State 1 (`INGRESS`), any source edit committed on a release branch would never exist inside the `:b42` container image.
 

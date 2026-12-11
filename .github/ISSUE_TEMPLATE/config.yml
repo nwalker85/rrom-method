@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Implementation Help
+    url: https://github.com/nwalker85/rrom-method/discussions
+    about: Ask implementation questions or discuss adapting RROM for your estate.
+  - name: Ravenhelm Commercial Advisory
+    url: https://ravenhelm.co
+    about: Inquire about the Ravenhelm Release Assessment and hands-on adoption.
+  - name: Security Vulnerability
+    url: https://github.com/nwalker85/rrom-method/security/advisories/new
+    about: Report sensitive or security concerns privately per SECURITY.md.

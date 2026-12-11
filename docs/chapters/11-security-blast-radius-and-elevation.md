@@ -16,7 +16,7 @@ Under the Ravenhelm Release Operations Methodology (RROM), **Principle RP-17: Se
 
 RROM partitions every operational mutation into two physically isolated security surfaces. Routine application deploys are severed from control-plane, datastore, network, and identity mutations. No automated worker or CI runner ever holds ambient authority to alter the security topology of the estate.
 
-![Diagram 4: Blast Radius Partitioning](diagram4-blast-radius)
+![Diagram 4: Blast Radius Partitioning](../../diagrams/diagram4-blast-radius-dark.svg)
 
 Even if an autonomous worker or CI runner is compromised or hallucinates a destructive repair, the blast radius stops at an unprivileged application container. It cannot pivot into root identity, secret engines, firewall rules, or relational schemas. It hits a wall.
 

@@ -7,8 +7,10 @@ The full **Ravenhelm Release Operations Methodology (RROM)** - **Book III of the
 ```text
 docs/
 ├── chapters/         # 14 chapters + 2 technical appendices
-└── _shared/          # Authoring spec - load-bearing for any editorial work
-    └── CONTEXT.md    # Voice, style mechanics, rubric, chapter ordering
+├── _shared/          # Authoring spec - load-bearing for any editorial work
+│   └── CONTEXT.md    # Voice, style mechanics, rubric, chapter ordering
+└── architecture/
+    └── decisions/    # ADRs for doctrine evolution (new / retired / renumbered RP-#)
 ```
 
 ## Chapter Index
