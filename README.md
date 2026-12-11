@@ -11,7 +11,7 @@ Every principle in this book is tied to a named failure in a running estate. The
 
 ## What Problem This Solves
 
-You pushed a git tag this morning. A runner checked out the tagged commit, re-compiled the source, built a container image, and pushed it to production — thirty minutes after staging was tested, resolving different transient dependencies and different base layers, carrying an unrecorded digest. What ran in production was not what you tested, and nothing in the pipeline said so.
+You pushed a git tag this morning. A runner checked out the tagged commit, re-compiled the source, built a container image, and pushed it to production - thirty minutes after staging was tested, resolving different transient dependencies and different base layers, carrying an unrecorded digest. What ran in production was not what you tested, and nothing in the pipeline said so.
 
 That is the failure this book is about: **systems that measure presence, print green, and fail in silence.**
 
@@ -51,19 +51,19 @@ Those are receipts from the audit that produced this method, not hypotheticals. 
 
 ## Who This Is For
 
-Release engineers, platform and SRE leads, and engineering leaders responsible for what actually runs in production. It assumes you own a pipeline and have been burned by it. It does not assume Kubernetes, a registry, or a particular code host — the rails are named, not mandated.
+Release engineers, platform and SRE leads, and engineering leaders responsible for what actually runs in production. It assumes you own a pipeline and have been burned by it. It does not assume Kubernetes, a registry, or a particular code host; the rails are named, not mandated.
 
 ## The 18 Principles
 
-The canon is `RP-1` through `RP-18`, grouped into four categories: build identity, promotion, verification, and custody. The full text with bench physics and mechanical gates is [Chapter 3](docs/chapters/03-numbered-principles.md). Read that, not a table in the front door — a principle without its failure mode is just a slogan.
+The canon is `RP-1` through `RP-18`, grouped into four categories: build identity, promotion, verification, and custody. The full text with bench physics and mechanical gates is [Chapter 3](docs/chapters/03-numbered-principles.md). Read that, not a table in the front door; a principle without its failure mode is just a slogan.
 
 ## The Three Rails
 
 RROM covers three computing surfaces, each with a reference implementation:
 
-- **Rail A — Server & Kubernetes GitOps.** OCI image plus Helm chart, pulled by Argo CD, pinned by digest in production.
-- **Rail B — Workstation CLI/TUI.** A private package tap, published by sandboxed formula inreplace so source parity is preserved.
-- **Rail C — Desktop OTA.** Signed application bundles verified against a machine-readable update manifest.
+- **Rail A: Server & Kubernetes GitOps.** OCI image plus Helm chart, pulled by Argo CD, pinned by digest in production.
+- **Rail B: Workstation CLI/TUI.** A private package tap, published by sandboxed formula inreplace so source parity is preserved.
+- **Rail C: Desktop OTA.** Signed application bundles verified against a machine-readable update manifest.
 
 [Chapter 6](docs/chapters/06-the-three-physical-rails.md) carries the mechanics; [Appendix B](docs/chapters/appendix-b-vitki-reference-specification.md) is the full reference specification.
 
