@@ -14,7 +14,7 @@ Single-surface release pipelines pretend the entire estate is one Linux containe
 2. **Developer Workstation Tooling (Rail B):** Native Rust and Go command-line interfaces (CLIs), Ratatui terminal user interfaces (TUIs), and diagnostic harnesses (`Ullr`, `Yager`, `Doom`) executed locally on macOS and Linux operator machines.
 3. **Client Desktop Applications (Rail C):** Standalone graphical desktop shells (`Idunn`, built on Tauri v2, Svelte, and Rust) installed directly into `/Applications` on end-user workstations.
 
-![Diagram 2: The Three Physical Rails](diagram2-three-rails)
+![Diagram 2: The Three Physical Rails](../../diagrams/diagram2-three-rails-dark.svg)
 
 When these three surfaces ship through disjoint, unverified mechanics, the seam between client and server tears open. If `Ullr` (our distributed telemetry and query platform) promotes a new gRPC protobuf schema to `Norns` on Rail A while the operator CLI on Rail B lags behind on an un-bumped Homebrew formula or a shadowed `$PATH` shim, administrative RPCs hit the cluster without required tenancy headers. At best, the backend rejects the call; at worst, an unvalidated payload truncates state. Flip the timing and ship the CLI before Argo CD converges the cluster pods, and the operator triggers routes that do not exist yet, catching HTTP `404 Not Found` or gRPC `Unimplemented` errors in the middle of a production diagnosis.
 

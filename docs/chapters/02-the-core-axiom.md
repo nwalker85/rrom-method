@@ -45,7 +45,7 @@ ADR-0007 makes that drift impossible by locking delivery into three mechanically
 
 Under RROM, every change moves down a one-way ratchet from ingress build to named release to declarative deployment:
 
-![Diagram 1: The Core Axiom Lifecycle](diagram1-core-axiom)
+![Diagram 1: The Core Axiom Lifecycle](../../diagrams/diagram1-core-axiom-dark.svg)
 
 ---
 
