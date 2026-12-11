@@ -47,7 +47,7 @@ The Author writes application code, fixes bugs, and builds tests. On the Ravenhe
 The Author's perimeter is strictly limited to application source code, unit/integration tests, and module documentation:
 
 - **Isolation in Disposable `.bare` Git Worktrees (RP-18):** Authors never commit directly to `main` and never share a dirty working tree. Every branch lives in its own disposable worktree projected from a canonical `.bare/` repository with an explicit `remote.origin.fetch` refspec (`+refs/heads/*:refs/remotes/origin/*`). Running `git stash` to carry edits across branches is forbidden; work in progress is saved via explicit WIP commits or `doom checkpoint`. Before a worktree is removed, custody checks verify zero uncommitted lines (preventing the 2026-08-31 `yager/rav-1541-dashboard` failure where 277 uncommitted lines of `TurnPhase` state machine sat stranded inside a merged worktree).
-- **The Pull Request Deliverable:** The Author's work ends at an open, tested pull request against `main`, bound to a `ytask` task (`RAV-<id>`), with passing Forgejo Actions checks and advisory review from `Snotra`.
+- **The Pull Request Deliverable:** The Author's work ends at an open, tested pull request against `main`, bound to a tracked issue (`RAV-<id>`), with passing Forgejo Actions checks and advisory review from `Snotra`.
 - **The Hand-Off Point:** The millisecond the Author's PR merges to `main`, `.forgejo/workflows/build.yml` compiles the ingress unit (`:b<N>`, `:sha-<sha12>`, `:uat`, `@sha256:...`) and pushes it to `Harbor` (**RP-1**). The Author's job is over.
 
 ### The Author's Hard Ceilings
@@ -125,7 +125,7 @@ Why is merge delegation banned across the estate? Because only the session that 
 
 ### Executing Merge-Then-Deploy (RP-10)
 
-On the Ravenhelm floor, **a merge to `main` is followed immediately by the deploy to prod.** Merging a PR and walking away - leaving the code sitting undeployed on `main` while `ytask` says `Done` - was the exact failure mode caught on 2026-09-13 when three merged PRs were reported as finished tools while `the-work` masthead sat on yesterday's container.
+On the Ravenhelm floor, **a merge to `main` is followed immediately by the deploy to prod.** Merging a PR and walking away - leaving the code sitting undeployed on `main` while the tracker says `Done` - was the exact failure mode caught on 2026-09-13 when three merged PRs were reported as finished tools while `the-work` masthead sat on yesterday's container.
 
 When the Delivery Closer squash-merges an approved Release PR, they execute a five-step closeout without leaving the terminal:
 
@@ -137,7 +137,7 @@ When the Delivery Closer squash-merges an approved Release PR, they execute a fi
 
 ### Proving Life on the Wire (RP-13)
 
-The Delivery Closer never trusts a green CI badge or a shell exit code `0`. Before closing the `ytask` task or reporting the ship complete (`pr-ship-report`), the Closer collects four live receipts from the running system:
+The Delivery Closer never trusts a green CI badge or a shell exit code `0`. Before closing the tracked issue or reporting the ship complete (`pr-ship-report`), the Closer collects four live receipts from the running system:
 
 1. **Rollout Convergence on `Norns`:**
 
@@ -202,7 +202,7 @@ Running an engineering estate with thirty concurrent `Doom` worker slices does n
        - Isolated .bare worktree per PR             - Approves the specific Release PR
        - Surgical AST reads (eat read)              - Holds unbroken merge custody
        - Unit tests & PR submission                 - Verifies live socket reachability
-                                                    - Moves `ytask` task to Done
+                                                    - Moves tracked issue to Done
        Role: The Release Custodian
        - Identifies green :b<N> in :uat             Role: The Gatekeeper
        - Runs scripts/release-pr.sh                 - Ratifies ADR-011 cutover plans
@@ -238,7 +238,7 @@ Whenever a team blurs the boundaries between Author, Custodian, Closer, and Gate
 
 ### 3. The Merge-and-Vanish Closer (2026-09-13 & 2026-09-16)
 
-- **The Symptom:** Merging a PR, seeing a green merge button, marking the `ytask` task `Done`, and closing the session without checking if `deploy.yml` fired or if the pod rolled.
+- **The Symptom:** Merging a PR, seeing a green merge button, marking the issue `Done`, and closing the session without checking if `deploy.yml` fired or if the pod rolled.
 - **The Consequence:** On 2026-09-13, `the-work` masthead stayed on old code after three merged PRs were declared finished; on 2026-09-16, 1 of 24 merges to `main` never triggered `deploy.yml` at all.
 - **The Fix:** **Merge-Then-Deploy (RP-10)** + **Live Reachability Proof (RP-13)**. The Closer stays in the seat until the workflow run ID is confirmed and the live socket returns the new build number.
 

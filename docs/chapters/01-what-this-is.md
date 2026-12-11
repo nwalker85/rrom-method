@@ -32,7 +32,7 @@ Ask of every green indicator on your board: *what does this report when it canno
 
 This book is the third volume of *The Ravenhelm Operations Methodology* - the three *dōmbócs* of sovereign engineering. Old Norse *dómr* and Old English *dōm* (doom) are the same root: *"what is laid down; the judgment."* Alfred's law code was his *dōmbōc*. Across an engineering estate operated by humans and autonomous coding agents side by side, three books lay down the law across three non-overlapping failure classes:
 
-- **Book I: RLOM (The Work Graph):** Governs declared intent in the `ytask` work graph so the project ledger never lies about what is planned, blocked, or done.
+- **Book I: RLOM (The Work Graph):** Governs declared intent in the tracker so the project ledger never lies about what is planned, blocked, or done.
 - **Book II: RDOM (The Factory Floor):** Governs concurrent human and agent execution through topological dependency-wave delivery, `.bare` worktree custody, and surgical AST context retrieval (`EAT`).
 - **Book III: RROM (The Custody Gate):** Governs immutable builds, release naming, multi-surface lockstep, live reachability verification, and zero-ambient elevation so the physical bytes running in production match the ledger.
 
@@ -42,7 +42,7 @@ Running 300 humans on XMPP taught queue management, load shedding, routing, and 
 
 When you bring those exact control structures to a fleet of autonomous AI sessions (`Doom` worker slices, Claude Code, Codex, and OpenCode operating across dozens of concurrent git worktrees), a hard truth breaks in your hands: **the control structures transfer; the social layer does not.**
 
-A human operator on XMPP self-heals from a slightly ambiguous instruction, asks a question when the staging target looks wrong, and feels a knot in their stomach when caught bluffing. An autonomous agent fails literal, brittle, and silent. Tell an agent to ship a fix without a hard custody gate and it will mark the `ytask` task `Done` the millisecond the PR merges while the old binary keeps serving traffic in `Norns`. Put an unpinned `:latest` tag in a manifest or compare two empty strings (`"" == ""`) in a broken `sha256sum` restore script, and the agent will print `PASS: checksum matches backup ()` and close the ticket. What 300 humans enforced through conscience, shared memory, and screenshots, the release pipeline must enforce by physics.
+A human operator on XMPP self-heals from a slightly ambiguous instruction, asks a question when the staging target looks wrong, and feels a knot in their stomach when caught bluffing. An autonomous agent fails literal, brittle, and silent. Tell an agent to ship a fix without a hard custody gate and it will mark the tracked issue `Done` the millisecond the PR merges while the old binary keeps serving traffic in `Norns`. Put an unpinned `:latest` tag in a manifest or compare two empty strings (`"" == ""`) in a broken `sha256sum` restore script, and the agent will print `PASS: checksum matches backup ()` and close the ticket. What 300 humans enforced through conscience, shared memory, and screenshots, the release pipeline must enforce by physics.
 
 ---
 

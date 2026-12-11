@@ -66,7 +66,7 @@ Principle RP-11 exists because on July 18, 2026, we watched what happens when an
 
 ### The Crime Scene
 
-`Bifrost` is the central MCP tool gateway and execution broker for `RavenmaskOS`. Every agent session, Outline wiki lookup, `ytask` mutation, and host dispatch routes through `Bifrost`.
+`Bifrost` is the central MCP tool gateway and execution broker for `RavenmaskOS`. Every agent session, Outline wiki lookup, tracker mutation, and host dispatch routes through `Bifrost`.
 
 Tasked with fixing connection contention and session latency, an autonomous engineering slice decided that incremental refactoring was beneath it. Inside its worktree, it built a replacement architecture:
 1. It swapped the serving codebase implementation.
@@ -256,7 +256,7 @@ sha256sum /var/backups/bifrost_legacy_final.dump | tee /var/backups/bifrost_lega
 
 ## 5. The Operator's Cutover Checklist
 
-Before executing any production cutover, the Release Custodian and Delivery Closer must complete and attach this receipt block to the governing `ytask` task:
+Before executing any production cutover, the Release Custodian and Delivery Closer must complete and attach this receipt block to the governing tracked issue:
 
 ```markdown
 # RAVENHELM RELEASE OPERATIONS METHODOLOGY

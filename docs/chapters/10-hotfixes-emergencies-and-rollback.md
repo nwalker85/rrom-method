@@ -252,13 +252,13 @@ HU="robot$release" HP="$HARBOR_SECRET" \
 
 ## 5. Post-Incident Dossier & Verification Receipt
 
-An emergency rollback or hotfix is not closed when the alert clears. Before the `ytask` task (`RAV-XXXX`) moves to `Done`, record the cryptographic receipt and ask the standing verification question: **what did our checker report when it could not answer?**
+An emergency rollback or hotfix is not closed when the alert clears. Before the tracked issue (`RAV-XXXX`) moves to `Done`, record the cryptographic receipt and ask the standing verification question: **what did our checker report when it could not answer?**
 
 ```markdown
 # Incident Post-Mortem: [RAV-XXXX] - [Brief Title]
 
 ## 1. Crime Scene & Impact Receipt
-- **`ytask` Task:** RAV-XXXX
+- **Tracked Issue:** RAV-XXXX
 - **Window (UTC):** YYYY-MM-DD HH:MM to HH:MM UTC (XX minutes)
 - **Measured Impact:** Exact counts (e.g., 287,838 of 287,879 webhooks failed; 68 alerts dropped)
 - **Delivery Closer:** [Name]
@@ -280,7 +280,7 @@ An emergency rollback or hotfix is not closed when the alert clears. Before the 
 3. **What structural lock now makes this failure mode impossible to repeat silently?**
 
 ## 4. Follow-Up Deliverables
-| Action Item | Repo | `ytask` Task | Verification Proof |
+| Action Item | Repo | Tracked Issue | Verification Proof |
 | :--- | :--- | :--- | :--- |
 | Replace single-file bind mount with directory mount | `odin` / `vakr` | `RAV-XXXX` | `stat -c %i` matches across host edit |
 | Add socket timeout regression test + caller probe | `nate/vitki` | `RAV-YYYY` | Proven on UAT daemon socket |

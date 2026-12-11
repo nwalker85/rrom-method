@@ -25,7 +25,7 @@ The **Ravenhelm Release Operations Methodology (RROM)** is the third *dōmbōc* 
              (The Sovereign Engineering Trilogy: RLOM · RDOM · RROM)
 
    ┌────────────────────────────────────────────────────────────────────────┐
-   │ Book I: RLOM - Ravenhelm Operations Method (Demand & Intent)           │
+   │ Book I: RLOM - Ravenhelm Linear Operating Method (The Work Graph)      │
    │    Governs: The Work Graph, Demand Intake, Validation Gates, Reporting │
    │    Axiom: "Merged != Built != Running; evidence beats assertion."      │
    │    Status: v1.0.3 · 29 Principles (P-1..P-29)                          │
