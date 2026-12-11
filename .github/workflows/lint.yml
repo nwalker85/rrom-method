@@ -16,7 +16,7 @@ jobs:
     name: markdownlint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Set up Node
         uses: actions/setup-node@v6
@@ -33,7 +33,7 @@ jobs:
     name: verify single-file compilation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Run compile.sh
         run: |
@@ -45,7 +45,7 @@ jobs:
     name: chapter rubric self-checks present
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Verify every chapter has a RUBRIC_CHECK block
         run: |
