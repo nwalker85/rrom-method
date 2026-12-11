@@ -407,7 +407,7 @@ Under **RP-10 (Merge-Then-Deploy)**, approval to merge a PR is approval to drive
 
 - **Gate 3.1 (GitOps Exclusivity):** Out-of-band `kubectl edit` mutations on `Norns` are automatically overwritten by Argo CD `selfHeal`.
 - **Gate 3.2 (Dual-Rail Lockstep Gate):** Dual-surface repos (`Ullr`, `Yager`) must ship Rail A and Rail B in the same release cycle.
-- **Gate 3.3 (Live Daemon Proof Gate):** Closure requires querying the live daemon socket (never a UI that falls back to mock data) and recording the output in the Linear validation comment.
+- **Gate 3.3 (Live Daemon Proof Gate):** Closure requires querying the live daemon socket (never a UI that falls back to mock data) and recording the output in the validation comment.
 
 ### 6. Operational Guarantees Unlocked
 
