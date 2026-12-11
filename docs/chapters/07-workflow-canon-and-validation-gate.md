@@ -498,7 +498,7 @@ The cluster converges back to `v1.4.1` in under 30 seconds while build `b42` sta
 
 ## Conclusion: The Four Locks of the Validation Gate
 
-Green unit tests prove only that isolated functions agree with their mocks. Before any issue in Linear can move from `Validation` to `Done`, the release must clear all four physical locks of the RROM Validation Gate:
+Green unit tests prove only that isolated functions agree with their mocks. Before any `ytask` task can move from `Validation` to `Done`, the release must clear all four physical locks of the RROM Validation Gate:
 
 1. **Caller Reachability (`State 2`):** The feature executes through the exact CLI command or network entry point real callers use.
 2. **Source Parity (`check-release-source-parity.sh`):** Zero application source files changed between the `:b<N>` build commit and the release commit.
