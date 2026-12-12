@@ -6,7 +6,7 @@
 
 On 2026-09-09, an audit across the estate turned up ten merged features backed by 73 passing unit tests that had **zero callers** in the running system: a 46 KB `wire.py` protocol module imported nowhere, a `vodozemac-bridge` crate sitting unlinked, and an `ensure_receiver()` lifecycle hook bypassed entirely by `doom new --launch`. Every one had green tests. None of them ran. One month later, on 2026-10-09, `domainintelligenceschema` (`DIS`) shipped `v1.8.0` via PR #11, announcing seven new ontology constructs on the live documentation site while `grep` across `vocabulary/`, `shapes/`, `cue/`, and `tests/` returned zero matches.
 
-Pleading with engineers - or autonomous `the agent runner` worker slices - to "be more careful during release review" fixes nothing. The social layer does not transfer to a fleet of thirty concurrent AI sessions, and it barely survives a tired human on-call rotation at 2:00 a.m. You do not govern a forge with reminders. You write down the physical invariants that bind source commits to running bytes, give each invariant a canonical number (`RP-1` through `RP-18`), and wire those numbers into fail-closed shell scripts that break the build the second a boundary is crossed.
+Pleading with engineers - or autonomous `the runner` worker slices - to "be more careful during release review" fixes nothing. The social layer does not transfer to a fleet of thirty concurrent AI sessions, and it barely survives a tired human on-call rotation at 2:00 a.m. You do not govern a forge with reminders. You write down the physical invariants that bind source commits to running bytes, give each invariant a canonical number (`RP-1` through `RP-18`), and wire those numbers into fail-closed shell scripts that break the build the second a boundary is crossed.
 
 If you adopt only one principle from this book, lock in **RP-1: Build Once on Ingress**. Eliminating release-time compilation kills the single largest source of unverified production binaries on day one.
 
@@ -14,7 +14,7 @@ If you adopt only one principle from this book, lock in **RP-1: Build Once on In
 
 ## How to Cite the Principles on the Bench
 
-A principle that never appears in a pull request block, a CI failure log, an Architectural Decision Record (ADR), or an incident timeline is shelfware. On the Ravenhelm floor, operators and automated reviewers (`the CI bot` and the `the fleet court` supervisor) cite principles by number to terminate ambiguity:
+A principle that never appears in a pull request block, a CI failure log, an Architectural Decision Record (ADR), or an incident timeline is shelfware. On the Ravenhelm floor, operators and automated reviewers (`the CI bot` and the fleet court supervisor) cite principles by number to terminate ambiguity:
 
 - **In Pull Request Blocks:** *"Holding merge per `RP-5`: `release/v1.4.2` modifies `src/core/parser.rs`, violating zero-drift source parity against parent build `:b42`."*
 - **In Pipeline Failure Logs:** *"FATAL (`RP-4`): `chart/values.yaml` declares mutable tag `:v1.4.2` without an immutable `@sha256:` digest pin."*
@@ -27,7 +27,7 @@ A principle that never appears in a pull request block, a CI failure log, an Arc
 > Static policy scripts and advisory review agents (`the CI bot`) verify every PR and registry state transition against `RP-1` through `RP-18`. They run `check-release-source-parity.sh` (`RP-5`), verify `@sha256:` pins in Helm values (`RP-4`), grep release artifacts against advertised changelog claims (`RP-13`), and verify `.bare` worktree custody before running git commands (`RP-18`).
 >
 > **What the Human Operator Retains:**  
-> The human operator holds non-delegable custody over architectural cutover gates (`RP-11`), hardware-signed **Action-Hash Elevation ** tokens (`RP-12`, `RP-17`), and final release merge-and-deploy execution (`RP-10`). Agents assemble the cryptographic receipts; a human clicks the accept/reject button.
+> The human operator holds non-delegable custody over architectural cutover gates (`RP-11`), hardware-signed **Action-Hash Elevation** tokens (`RP-12`, `RP-17`), and final release merge-and-deploy execution (`RP-10`). Agents assemble the cryptographic receipts; a human clicks the accept/reject button.
 
 The principles divide into four operational categories:
 
@@ -184,7 +184,7 @@ Category II governs repositories whose code ships across more than one physical 
 
 **Bench Physics:** If you edit `Cargo.toml` on a release branch to change `version = "0.0.0-dev"` to `version = "1.4.2"`, you modify a tracked source file and trip `check-release-source-parity.sh` (`RP-5`). Worse, bumping `Cargo.toml` dirties `Cargo.lock`, forcing a rebuild and breaking byte parity with the ingress commit. By leaving `Cargo.toml` fixed in git and running Homebrew's `inreplace` macro inside the isolated temporary build directory during `brew install`, the git tree keeps 100% source parity with `:b<N>` while the compiled `/opt/homebrew/bin/<tool>` binary reports the exact SemVer and build coordinate.
 
-**The v1 Corpse:** *Version-Bump Lockfile Churn.* Committing version bumps to `Cargo.toml` on release branches triggered `check-release-source-parity.sh` failures and caused constant merge conflicts across concurrent `the agent runner` worker worktrees.
+**The v1 Corpse:** *Version-Bump Lockfile Churn.* Committing version bumps to `Cargo.toml` on release branches triggered `check-release-source-parity.sh` failures and caused constant merge conflicts across concurrent `the runner` worker worktrees.
 
 **Mechanical Gate:** `check-release-source-parity.sh` blocks any release PR that touches `Cargo.toml` or `Cargo.lock`. The tap formula (`Formula/fleet-cli.rb` in `homebrew-tap`) performs the substitution inside `def install`:
 
@@ -276,7 +276,7 @@ Category III establishes who may mutate production state, connects PR merge auth
 
 ### RP-12: Zero Ambient CI Authority
 
-**Canonical Statement:** CI runners and automation workers hold zero permanent cluster-admin tokens, static cloud keys, or human personal access tokens (PATs); routine jobs authenticate via short-lived, service-scoped `OpenBao` AppRoles, and privileged mutations require single-use **Action-Hash Elevation ** tokens.
+**Canonical Statement:** CI runners and automation workers hold zero permanent cluster-admin tokens, static cloud keys, or human personal access tokens (PATs); routine jobs authenticate via short-lived, service-scoped `OpenBao` AppRoles, and privileged mutations require single-use **Action-Hash Elevation** tokens.
 
 **Bench Physics:** CI runners execute third-party dependencies and container build steps. Any permanent admin token injected into a runner environment is one compromised package away from exfiltration. Worse, storing raw secrets in Kubernetes manifests without neutralizing client-side annotations leaks the secret into plaintext metadata. Under **The Zero-Ambient Elevation Doctrine**, runners authenticate with their own narrow `OpenBao` AppRole (scoped strictly to their repository and Harbor project) and never borrow a human operator's PAT.
 
@@ -339,11 +339,11 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 ### RP-15: Strict SemVer Contract
 
-**Canonical Statement:** Any backward-incompatible change to an HTTP route, MCP tool schema (`mcp-gateway`), protobuf/gRPC contract, CLI flag (`telemetry-cli`/`fleet-cli`, `the agent runner`), or database column requires a MAJOR version increment under Semantic Versioning 2.0.0.
+**Canonical Statement:** Any backward-incompatible change to an HTTP route, MCP tool schema (`mcp-gateway`), protobuf/gRPC contract, CLI flag (`telemetry-cli`/`fleet-cli`, `the runner`), or database column requires a MAJOR version increment under Semantic Versioning 2.0.0.
 
 **Bench Physics:** Across a distributed estate where `api-service`, `mcp-gateway`, `observability-stack`, `metrics-store`, and workstation CLIs call each other continuously, a PATCH or MINOR release is a promise that existing callers will not break during a rolling update. Renaming a JSON key or dropping an MCP tool parameter in a minor bump breaks in-flight agent slices the moment the first pod rolls.
 
-**The v1 Corpse:** *Silent Schema Skew Across Agent Slices.* Renaming a payload field inside a minor bump caused running `the agent runner` worker slices on older CLI versions to fail deserialization mid-wave while the server reported HTTP 200 health checks.
+**The v1 Corpse:** *Silent Schema Skew Across Agent Slices.* Renaming a payload field inside a minor bump caused running `the runner` worker slices on older CLI versions to fail deserialization mid-wave while the server reported HTTP 200 health checks.
 
 **Mechanical Gate:** CI runs contract diff gates against `origin/main` (`buf breaking`, `oasdiff -check-breaking`, or `cargo-semver-checks`). Any breaking interface delta without a MAJOR version bump in `chart/Chart.yaml` fails the PR check with exit code `1`.
 
@@ -371,9 +371,9 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 ### RP-17: Separation of Blast Radii
 
-**Canonical Statement:** Segregate routine application releases from control-plane, identity-plane (`Zitadel`, `Keycloak`), secret-engine (`OpenBao`), and registry RBAC (`Harbor`) mutations; control-plane mutations require **Action-Hash Elevation ** bound to the exact execution plan digest.
+**Canonical Statement:** Segregate routine application releases from control-plane, identity-plane (`Zitadel`, `Keycloak`), secret-engine (`OpenBao`), and registry RBAC (`Harbor`) mutations; control-plane mutations require **Action-Hash Elevation** bound to the exact execution plan digest.
 
-**Bench Physics:** If a routine application PR and an `OpenBao` root policy mutation share the same pipeline authority, a prompt-injected agent or a compromised build script can escalate its own privileges and merge the change. Under **Action-Hash Elevation **, control-plane pipelines can only generate a deterministic read-only plan (`terraform plan -out=tfplan.bin`), hash the binary plan (`sha256sum tfplan.bin`), and halt. Applying the plan requires a hardware-signed FIDO2/Ed25519 elevation-broker token bound cryptographically to that exact `PLAN_HASH`.
+**Bench Physics:** If a routine application PR and an `OpenBao` root policy mutation share the same pipeline authority, a prompt-injected agent or a compromised build script can escalate its own privileges and merge the change. Under **Action-Hash Elevation**, control-plane pipelines can only generate a deterministic read-only plan (`terraform plan -out=tfplan.bin`), hash the binary plan (`sha256sum tfplan.bin`), and halt. Applying the plan requires a hardware-signed FIDO2/Ed25519 elevation-broker token bound cryptographically to that exact `PLAN_HASH`.
 
 **The v1 Corpse:** *Shared Deployer Scope Across Application and Monitoring Planes.* Giving a single pipeline token broad write authority across both application workloads and cluster-wide security/monitoring CRDs either over-privileges the routine build runner or causes silent mid-deploy permission crashes when boundaries change.
 
@@ -395,7 +395,7 @@ elevation verify-approval \
 
 **Canonical Statement:** Execute every feature branch, release PR (`release-pr.sh`), and emergency hotfix inside a dedicated, disposable git worktree rooted in a canonical `.bare/` repository per the Checkout Custody Standard; never run `git stash` to carry work across branch switches.
 
-**Bench Physics:** When humans and concurrent `the agent runner` worker slices share a traditional single-worktree clone or use `git stash` to hop between branches, uncommitted edits, untracked files, and orphaned stashes bleed directly into release branches or vanish into unreachable reflog commits. Under the Checkout Custody Standard, history lives once in `<repo>/.bare/`, `remote.origin.fetch` is explicitly configured (`+refs/heads/*:refs/remotes/origin/*`), every PR gets its own isolated worktree directory, and deleting a worktree requires proving zero uncommitted lines and zero unpushed commits.
+**Bench Physics:** When humans and concurrent `the runner` worker slices share a traditional single-worktree clone or use `git stash` to hop between branches, uncommitted edits, untracked files, and orphaned stashes bleed directly into release branches or vanish into unreachable reflog commits. Under the Checkout Custody Standard, history lives once in `<repo>/.bare/`, `remote.origin.fetch` is explicitly configured (`+refs/heads/*:refs/remotes/origin/*`), every PR gets its own isolated worktree directory, and deleting a worktree requires proving zero uncommitted lines and zero unpushed commits.
 
 **The v1 Corpse:** *215 of 217 Non-Conformant Repos (2026-08-14), 277 Stranded Lines in `fleet-cli` (2026-08-31), and 81 Dangling Tips (2026-09-11).* On 2026-08-14, 215 of 217 estate checkouts violated custody layout, and 26 `.bare` units learned the hard way on 2026-08-24 that `git clone --bare` omits a fetch refspec by default (leaving 5 blind and 21 with a hollow origin). On 2026-08-31, 277 uncommitted lines of the `TurnPhase` state machine were nearly deleted inside the already-merged `fleet-cli/rav-1541-dashboard` worktree. Eleven days later, on 2026-09-11, a fleet sweep uncovered 81 dangling commit tips and 15 unpushed branches across five repos surviving only in reflog.
 
@@ -436,7 +436,7 @@ git config --get remote.origin.fetch >/dev/null || {
 | **RP-14** | **Fail-Closed Rollback** | Revert digest in `platform-gitops`; keep `failedJobsHistoryLimit >= 3`. | 2026-09-17 CronJob corpse deletion fix. |
 | **RP-15** | **Strict SemVer Contract** | Breaking API, MCP tool, or CLI changes require a MAJOR version bump. | `buf breaking` / `oasdiff` / `cargo-semver-checks`. |
 | **RP-16** | **Immutable Audit Ledgers** | Sign provenance receipts; assert non-empty regex before hash comparison. | the work item `"" == ""` bug & 1-of-8 Postgres dump fix. |
-| **RP-17** | **Separation of Blast Radii** | Gate identity/secret/RBAC plans behind **Action-Hash Elevation **. | Hardware FIDO2 signature bound to `sha256(tfplan.bin)`. |
+| **RP-17** | **Separation of Blast Radii** | Gate identity/secret/RBAC plans behind **Action-Hash Elevation**. | Hardware FIDO2 signature bound to `sha256(tfplan.bin)`. |
 | **RP-18** | **Clean Worktree Custody** | Work in disposable `.bare` worktrees with fetch refspecs; never `git stash`. | 2026-08-31 `fleet-cli` rescue & 2026-09-11 81 dangling tips. |
 
 <!-- RUBRIC_CHECK: Chapter 3 conforms to RROM specification. -->

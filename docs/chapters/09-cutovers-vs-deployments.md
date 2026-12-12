@@ -149,8 +149,8 @@ No cutover code may merge to `main` without a ratified ADR committed under `docs
 # ADR-XXXX: [System Name] Cutover: [Exact Stack / Repo / Datastore Transition]
 
 ## 1. Crime Scene and Problem Statement
-What measured failure, throughput ceiling, or architectural constraint in the live 
-system forces replacement? Cite exact metrics, incidents, and why incremental 
+What measured failure, throughput ceiling, or architectural constraint in the live
+system forces replacement? Cite exact metrics, incidents, and why incremental
 in-place refactoring cannot solve it.
 
 ## 2. System Invariants and SLAs

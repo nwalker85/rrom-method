@@ -294,7 +294,7 @@ echo "PASS: Source parity verified between ${BUILD_COMMIT} and ${TAG_COMMIT}."
 ### 1. Target Organization Profile & Team Scale
 
 - **Team Size:** 15 to 75 engineers (or a full multi-slice autonomous fleet supervised across platforms and products).
-- **Architecture:** Microservices running on the 3-node `prod-cluster` HA K3s cluster (`prod-a`, `prod-b`, `prod-c`) paired with native Rust and Go developer CLIs/TUIs (`telemetry-cli`, `fleet-cli`, `the agent runner`) on operator workstations.
+- **Architecture:** Microservices running on the 3-node `prod-cluster` HA K3s cluster (`prod-a`, `prod-b`, `prod-c`) paired with native Rust and Go developer CLIs/TUIs (`telemetry-cli`, `fleet-cli`, `the runner`) on operator workstations.
 - **Infrastructure:** `prod-cluster` K3s cluster reconciled by Argo CD from `platform/gitops`, Harbor storing both OCI container images and OCI Helm charts, and the private Homebrew tap (`homebrew-tap`).
 - **Release Cadence:** Continuous UAT rollouts on every merge; daily coordinated multi-rail releases.
 
@@ -419,7 +419,7 @@ Under **RP-10 (Merge-Then-Deploy)**, approval to merge a PR is approval to drive
 
 ## Tier 4: Sovereign Elevation & Zero-Trust Delivery (The Enterprise)
 
-**Core Focus:** Partition blast radiuses, strip ambient root credentials from CI runners, enforce cryptographic **Action-Hash Elevation ** for control-plane mutations, and ship signed Ed25519 desktop OTA bundles on Rail C.
+**Core Focus:** Partition blast radiuses, strip ambient root credentials from CI runners, enforce cryptographic **Action-Hash Elevation** for control-plane mutations, and ship signed Ed25519 desktop OTA bundles on Rail C.
 
 ### 1. Target Organization Profile & Team Scale
 
@@ -443,7 +443,7 @@ When autonomous AI agents and CI runners can merge PRs and trigger deployments a
 
 ### 4. Implementation Playbook
 
-Tier 4 installs **Blast Radius Partitioning**, **Action-Hash Elevation **, and **Rail C Signed Desktop OTA**:
+Tier 4 installs **Blast Radius Partitioning**, **Action-Hash Elevation**, and **Rail C Signed Desktop OTA**:
 
 ```text
                                  [ OPERATIONAL CHANGE ]
@@ -452,7 +452,7 @@ Tier 4 installs **Blast Radius Partitioning**, **Action-Hash Elevation **, and *
                    ▼                                               ▼
     [ SURFACE 1: ROUTINE APP ]                      [ SURFACE 2: CONTROL PLANE ]
     Scope: App container images, Helm values        Scope: OpenBao, Keycloak, Harbor RBAC, CRDs
-    Authority: Autonomous GitOps                    Authority: Action-Hash Elevation 
+    Authority: Autonomous GitOps                    Authority: Action-Hash Elevation
     Tokens: Scoped service AppRole                  Tokens: Ephemeral, action-hash bound, single-use
                    │                                               │
                    ▼                                               ▼
@@ -472,9 +472,9 @@ Divide every mutation in the estate into two strict surfaces (**RP-12: Zero-Ambi
 
 Remove static long-lived admin tokens from CI runner environments. Runners authenticate to `OpenBao` on `prod-cluster` via scoped AppRoles that mint short-lived leases (15-minute TTL) restricted to the exact repository's Harbor path or read-only plan execution.
 
-#### Step 3: Implement Action-Hash Elevation 
+#### Step 3: Implement Action-Hash Elevation
 
-For any Surface 2 control-plane mutation, enforce **Action-Hash Elevation **:
+For any Surface 2 control-plane mutation, enforce **Action-Hash Elevation**:
 
 > *"Trust no agent or runner with ambient control-plane authority; elevate via elevation-broker, bound to the exact SHA-256 action hash, for a single execution."*
 
@@ -582,7 +582,7 @@ Do not pause feature delivery for six months to build Tier 4 from scratch. Find 
 - **Your Crime Scene:** Application releases flow cleanly through Argo CD, but CI runners or automation scripts hold long-lived admin tokens or personal PATs.
 - **Your Monday Morning Step:** **Partition Blast Radiuses and Gate Surface 2 on Action-Hash Elevation.**
   1. Replace every personal PAT in automation with a dedicated service credential or `OpenBao` AppRole.
-  2. Put Surface 2 mutations (`OpenBao` policies, `Keycloak`/`Zitadel` realms, cluster RBAC) behind **Action-Hash Elevation ** so no plan applies without a human FIDO2 signature bound to its `sha256` digest.
+  2. Put Surface 2 mutations (`OpenBao` policies, `Keycloak`/`Zitadel` realms, cluster RBAC) behind **Action-Hash Elevation** so no plan applies without a human FIDO2 signature bound to its `sha256` digest.
   3. Wire Ed25519 Minisign verification into any Rail C desktop release workflow.
 
 ---

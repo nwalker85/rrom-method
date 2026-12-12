@@ -27,7 +27,7 @@ CHAPTERS=(
     "13-auditing-provenance-and-compliance.md"
     "14-the-assessment.md"
     "appendix-a-formula-inreplace-playbook.md"
-    "appendix-b-vitki-reference-specification.md"
+    "appendix-b-reference-specification.md"
 )
 
 for ch in "${CHAPTERS[@]}"; do

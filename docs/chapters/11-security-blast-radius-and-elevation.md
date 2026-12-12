@@ -123,7 +123,7 @@ To govern Surface 2 mutations without handing ambient credentials to agents or r
 
 Standard administrative MFA fails when applied to automated pipelines. In conventional session-based MFA, a human enters a TOTP code or taps "Approve" on a push prompt, opening an authenticated session window lasting 15 minutes to 8 hours. During that window, the runner or agent can execute *any command* the role permits. If an agent gets approved to apply a harmless firewall rule and a 15-minute window opens, the agent can run five more unreviewed commands before the clock expires.
 
-**Action-Hash Elevation ** replaces session windows with cryptographic payload binding:
+**Action-Hash Elevation** replaces session windows with cryptographic payload binding:
 - Human approval is never granted to an *actor* or a *time window*.
 - Human approval is granted exclusively to the **SHA-256 digest of the exact compiled binary plan (`tfplan.binary` or migration bundle) about to execute**.
 - The resulting elevation token is mathematically invalid for any other payload, executes at most once, and is burned the instant the command finishes.

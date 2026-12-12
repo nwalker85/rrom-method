@@ -4,7 +4,7 @@
 
 ## Card `dr-8` and the Law of the Human Signer
 
-On 2026-09-14, during the architectural specification of `Draupnir` (the estate's cryptographic attestation and issuance spine), an autonomous supervisor session filed court card `dr-8` on the `the fleet court` docket. The card asked a design question that sounded reasonable to a machine: how should `Draupnir` issue credentials for *"unattended issuance with no human signer"* when a background cron job, CI runner, or automated anchor job executes on a schedule?
+On 2026-09-14, during the architectural specification of `Draupnir` (the estate's cryptographic attestation and issuance spine), an autonomous supervisor session filed court card `dr-8` on the fleet court docket. The card asked a design question that sounded reasonable to a machine: how should `Draupnir` issue credentials for *"unattended issuance with no human signer"* when a background cron job, CI runner, or automated anchor job executes on a schedule?
 
 The ruling came back on sequence 859 in nineteen words: *"the entire point is accountability being attributed to the human actor. this shouldnt have even been a question."*
 
@@ -22,25 +22,25 @@ Under RROM, release operations are partitioned into four non-overlapping operati
 
 | Role | Actor Profile | Workspace & Scope | Authority Boundary |
 | :--- | :--- | :--- | :--- |
-| **The Author** | Human Engineer / `the agent runner` Worker Slice | Dedicated `.bare` git worktree (`feat/*`); application code & unit tests. | Barred from tagging releases, editing `chart/values.yaml` digest pins, or deploying. |
+| **The Author** | Human Engineer / `the runner` Worker Slice | Dedicated `.bare` git worktree (`feat/*`); application code & unit tests. | Barred from tagging releases, editing `chart/values.yaml` digest pins, or deploying. |
 | **Release Custodian** | Tech Lead / Release Daemon | Integration trunk (`main`); selects `:b<N>`, runs `release-pr.sh`. | Enforces Source Parity Rule (**RP-5**); creates annotated tags; never self-merges. |
 | **Delivery Closer** | Fleet Supervisor (Human Seat) | Production release seat; holds non-delegable merge authority. | Executes **Merge-Then-Deploy (RP-10)**; checks expected-fire; proves live reachability (**RP-13**). |
 | **The Gatekeeper** | Sovereign Operator (Human MFAA) | High-blast-radius control plane, `OpenBao`, `Zitadel`, & **ADR-011** cutovers. | Signs exact `sha256` execution plan hashes via hardware FIDO2 key (**Action-Hash Elevation, RP-17**). |
 
-These roles are not HR job titles; they are runtime hats enforced by repository permissions, CI linters, and dispatch rules. Whether a human principal engineer or an autonomous `the agent runner` worker slice steps up to the terminal, they occupy one hat at a time and obey its hard ceiling:
+These roles are not HR job titles; they are runtime hats enforced by repository permissions, CI linters, and dispatch rules. Whether a human principal engineer or an autonomous `the runner` worker slice steps up to the terminal, they occupy one hat at a time and obey its hard ceiling:
 
 | Role | Primary Actor | Core Invariant | Absolute Ceiling | Primary Bench Tools |
 | :--- | :--- | :--- | :--- | :--- |
-| **The Author** | Human Engineer or `the agent runner` Slice | Application logic correctness and test suite verification. | Never tags releases; never edits production manifests. | `.bare` Git Worktrees, `eat prime`/`eat read`, Language Toolchains. |
+| **The Author** | Human Engineer or `the runner` Slice | Application logic correctness and test suite verification. | Never tags releases; never edits production manifests. | `.bare` Git Worktrees, `eat prime`/`eat read`, Language Toolchains. |
 | **The Release Custodian** | Tech Lead or Release Automation | Provenance verification, Parity Triangle, zero source drift. | Never introduces source code edits; never merges release PRs. | `scripts/release-pr.sh`, `check-release-source-parity.sh`, `check-release-tag.sh`. |
 | **The Delivery Closer** | Fleet Supervisor (Human Session) | Unbroken custody of approval; live runtime proof on the wire. | Never delegates merge execution to a subagent; never trusts exit `0`. | Forgejo API, `platform-gitops`, Argo CD, Live Socket Probes. |
-| **The Gatekeeper** | Sovereign Human (MFAA Holder) | Isolation of identity, secret, and architectural blast radii. | Never grants ambient admin tokens or signs un-hashed plans. | **Action-Hash Elevation **, Hardware FIDO2 Keys, `OpenBao`. |
+| **The Gatekeeper** | Sovereign Human (MFAA Holder) | Isolation of identity, secret, and architectural blast radii. | Never grants ambient admin tokens or signs un-hashed plans. | **Action-Hash Elevation**, Hardware FIDO2 Keys, `OpenBao`. |
 
 ---
 
 ## 1. The Author (Human Engineer or Autonomous Coding Slice)
 
-The Author writes application code, fixes bugs, and builds tests. On the Ravenhelm floor, the Author seat is filled interchangeably by human engineers and bounded autonomous coding agents (`the agent runner` slices, Claude Code, Codex, and OpenCode workers).
+The Author writes application code, fixes bugs, and builds tests. On the Ravenhelm floor, the Author seat is filled interchangeably by human engineers and bounded autonomous coding agents (`the runner` slices, Claude Code, Codex, and OpenCode workers).
 
 ### Scope Boundaries and Worktree Custody
 
@@ -115,7 +115,7 @@ The Delivery Closer holds the merge seat. This is the human-accountable supervis
 
 ### The Rule of Unbroken Custody
 
-In multi-agent operations governed by Dispatch and `the fleet court`, merge execution is the one responsibility that **never delegates downward**:
+In multi-agent operations governed by Dispatch and the fleet court, merge execution is the one responsibility that **never delegates downward**:
 
 > **The Rule of Unbroken Custody**
 >
@@ -173,7 +173,7 @@ Four classes of change cannot ship as routine application releases:
 
 ### Action-Hash Elevation: The Action-Hash Elevation Protocol
 
-Under **The Zero-Ambient Elevation Doctrine** (**RP-12**, **RP-17**), neither CI runners nor agent slices hold standing admin credentials for identity or secret planes. Instead, privileged changes execute through **Action-Hash Elevation **:
+Under **The Zero-Ambient Elevation Doctrine** (**RP-12**, **RP-17**), neither CI runners nor agent slices hold standing admin credentials for identity or secret planes. Instead, privileged changes execute through **Action-Hash Elevation**:
 
 | Step | Actor | Surface | Mechanical Action & Cryptographic Receipt |
 | :--- | :--- | :--- | :--- |
@@ -192,7 +192,7 @@ Look at why this structure prevents both the `dr-8` failure and the `frs #88` fa
 
 ## Human-Agent Pair Operations on the Floor
 
-Running an engineering estate with thirty concurrent `the agent runner` worker slices does not blur these four roles; it makes the walls between them load-bearing:
+Running an engineering estate with thirty concurrent `the runner` worker slices does not blur these four roles; it makes the walls between them load-bearing:
 
 ```
 [ High Concurrency / Bounded Execution ]       [ Non-Delegable Human Accountability ]
@@ -213,7 +213,7 @@ Running an engineering estate with thirty concurrent `the agent runner` worker s
 ### The Relay in Practice
 
 Watch how a release moves across the bench in five minutes:
-1. A `the agent runner` worker slice acting as **Release Custodian** sees that `reference-service` build `:b114` passed `:uat` integration probes. From a clean worktree, it runs `./scripts/release-pr.sh b114 v2.1.0`, verifies zero source drift with `check-release-source-parity.sh`, confirms the Parity Triangle with `check-release-tag.sh`, and opens Release PR #84.
+1. A `the runner` worker slice acting as **Release Custodian** sees that `reference-service` build `:b114` passed `:uat` integration probes. From a clean worktree, it runs `./scripts/release-pr.sh b114 v2.1.0`, verifies zero source drift with `check-release-source-parity.sh`, confirms the Parity Triangle with `check-release-tag.sh`, and opens Release PR #84.
 2. The Custodian posts the evidence table on the PR: `:b114`, commit `:sha-4c8e91a02f11`, Harbor digest `@sha256:d4e1...`, and `0` forbidden source files modified.
 3. The human operator inspects PR #84 and replies: *"approved, ship"*.
 4. The **Delivery Closer** (the supervisor session that received that approval first-hand) squash-merges PR #84, confirms `release.yml` fired on the merge SHA, watches `harbor-artifact.sh retag` bind `:v2.1.0` in 200ms, verifies Argo CD sync on `prod-cluster`, curls the live `/api/v1/version` endpoint to prove `v2.1.0` (`b114`) is serving traffic, and logs the ship report.
@@ -263,7 +263,7 @@ Whenever a team blurs the boundaries between Author, Custodian, Closer, and Gate
 | **Level 0: Communal Chaos** | Anyone builds, tags, and runs `kubectl apply` from laptops; `:latest` in prod; personal PATs in scripts. | Split-brain clusters, unattributed outages (`frs #88`), stale `~/.local/bin` shims. | Adopt **ADR-0007**: build `:b<N>` on `main` ingress; stop compiling on tag. |
 | **Level 1: Scripted Custodian** | CI builds `:b<N>` on `main`; operators cut releases with `release-pr.sh` and enforce `RP-5` parity. | Merged PRs sit undeployed on `main`; silent workflow non-fires go unnoticed. | Enforce **Merge-Then-Deploy (RP-10)** and expected-fire workflow checks. |
 | **Level 2: Sovereign Custody** | Strict Author / Custodian / Closer separation; unbroken merge custody; Argo CD pull sync (`platform-gitops`). | Control-plane changes and cutovers still share routine pipeline permissions. | Enforce **ADR-011** cutover gates (**RP-11**) and live reachability probes (**RP-13**). |
-| **Level 3: Fleet-Scale Sovereignty** | 30+ concurrent agent Authors in `.bare` worktrees; service-scoped `OpenBao` AppRoles; **Action-Hash Elevation **. | Zero ambient authority; every automated action chains to a human mandate (`dr-8`). | Audit against the Chapter 14 Assessment and verify empty-set failure modes. |
+| **Level 3: Fleet-Scale Sovereignty** | 30+ concurrent agent Authors in `.bare` worktrees; service-scoped `OpenBao` AppRoles; **Action-Hash Elevation**. | Zero ambient authority; every automated action chains to a human mandate (`dr-8`). | Audit against the Chapter 14 Assessment and verify empty-set failure modes. |
 
 Tools gather the evidence, verify the parity triangle, and stage the pull request at 3:00 a.m. A human clicks the accept/reject button, holds the merge seat until the live socket answers, and signs the mandate with their own name.
 

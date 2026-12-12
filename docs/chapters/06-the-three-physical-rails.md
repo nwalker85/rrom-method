@@ -11,7 +11,7 @@ A second scar sat right beside it on the bench. An agent planned a deployment st
 Single-surface release pipelines pretend the entire estate is one Linux container behind a load balancer: build an image, push it to a registry, bump a tag, and go home. Real sovereign systems span three distinct physical computing substrates at once:
 
 1. **Server-Side Backends & Daemons (Rail A):** Containerized workloads and stateful control planes running on the `prod-cluster` K3s cluster (`prod-a`, `prod-b`, `prod-c`) or bare-metal Linux hosts (`ops-host`, `hub-host`, `edge-host`).
-2. **Developer Workstation Tooling (Rail B):** Native Rust and Go command-line interfaces (CLIs), Ratatui terminal user interfaces (TUIs), and diagnostic harnesses (`telemetry-cli`, `fleet-cli`, `the agent runner`) executed locally on macOS and Linux operator machines.
+2. **Developer Workstation Tooling (Rail B):** Native Rust and Go command-line interfaces (CLIs), Ratatui terminal user interfaces (TUIs), and diagnostic harnesses (`telemetry-cli`, `fleet-cli`, `the runner`) executed locally on macOS and Linux operator machines.
 3. **Client Desktop Applications (Rail C):** Standalone graphical desktop shells (`desktop-app`, built on Tauri v2, Svelte, and Rust) installed directly into `/Applications` on end-user workstations.
 
 ![Diagram 2: The Three Physical Rails](../../diagrams/diagram2-three-rails-dark.svg)
@@ -116,7 +116,7 @@ Argo CD is the sole applying authority:
 
 ## Rail B: Developer Workstation CLI/TUI (The Dual-Surface Reference)
 
-Rail B governs native command-line tools, Ratatui terminal user interfaces, and administrative clis (`telemetry-cli`, `fleet-cli`, `the agent runner`) installed on macOS and Linux developer workstations via the private Homebrew tap (`homebrew-tap`, ).
+Rail B governs native command-line tools, Ratatui terminal user interfaces, and administrative clis (`telemetry-cli`, `fleet-cli`, `the runner`) installed on macOS and Linux developer workstations via the private Homebrew tap (`homebrew-tap`, ).
 
 Distributing native workstation tools exposes two sharp failure modes: **shadowed binary shims on `$PATH`** (like the 2026-08-13 `doom update` incident where `uv tool install --force --editable` planted `~/.local/bin/doom` at PATH index 5 ahead of `/opt/homebrew/bin/doom` at PATH index 9) and **the source-parity paradox** when compiling from source tarballs.
 

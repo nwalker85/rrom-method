@@ -195,7 +195,7 @@ Letting CI runners or engineer laptops push straight into a production cluster (
 1. **Ambient Admin Credentials in CI:** To push to a cluster, the runner needs a `KUBECONFIG` with write authority over production namespaces. If a malicious transitive dependency compromises a build runner, the attacker owns the cluster. Under pull-based GitOps, runners only write to git and Harbor; the cluster pulls outbound and exposes zero inbound deployment keys to CI.
 2. **Masked Exit Codes and Blind Timeouts:** Imperative scripts frequently pipe output through formatters (`helm upgrade ... | tail -5`) that swallow non-zero exit codes, or time out while pods crash-loop two minutes later.
 3. **Silent Drift After Manual Edits:** An imperative script only fires once. If someone runs a manual `kubectl edit` at 2:00 a.m. or a node reschedules a pod with stale unpinned state, a push pipeline never notices. Argo CD reconciles continuously against git and overwrites unauthorized mutations.
-4. **Race Conditions Under Fleet Concurrency:** When ten `the agent runner` slices merge PRs in the same hour, concurrent push scripts trample each other against the Kubernetes API. Serializing state transitions through `platform-gitops` commits enforces a strict, auditable total order.
+4. **Race Conditions Under Fleet Concurrency:** When ten `the runner` slices merge PRs in the same hour, concurrent push scripts trample each other against the Kubernetes API. Serializing state transitions through `platform-gitops` commits enforces a strict, auditable total order.
 
 ---
 

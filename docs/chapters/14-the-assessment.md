@@ -13,7 +13,7 @@ That question is how you audit release maturity. You do not audit an engineering
 You have read the preceding thirteen chapters. You have seen the failures on our bench and recognized the identical scars in your own repositories:
 - Tag-triggered release workflows that recompile dependencies from scratch on a Friday night and fail when an upstream package mirror hiccups.
 - Staging environments that pass every integration suite on an image built at 10:00 AM, followed by a production release that compiles a brand-new container digest at 4:00 PM.
-- Workstation CLIs (`telemetry-cli`, `fleet-cli`, `the agent runner`) drifting out of sync with cluster pods because someone bumped a Kubernetes manifest and forgot the Homebrew tap formula, or shimmed a stale binary into `~/.local/bin` at PATH index 5 ahead of `/opt/homebrew/bin` at index 9.
+- Workstation CLIs (`telemetry-cli`, `fleet-cli`, `the runner`) drifting out of sync with cluster pods because someone bumped a Kubernetes manifest and forgot the Homebrew tap formula, or shimmed a stale binary into `~/.local/bin` at PATH index 5 ahead of `/opt/homebrew/bin` at index 9.
 - Architectural cutovers (a datastore swap, a transport replacement, or a repo migration like the `Bifröst` cutover that birthed **ADR-011**) smuggled inside a routine deployment PR without a migration plan or rollback gate.
 
 You know the Core Axiom: **Builds are the unit; releases are names (ADR-0007).** Now you have to measure the gap between that standard and what is actually running on your machines today.
@@ -116,11 +116,11 @@ Score your estate across the **4 RROM Assessment Categories** (**25 points per c
 
 ### 8. Zero Ambient Authority & Action-Hash Elevation  (10 Points - `RP-12`, `RP-17`)
 
-- **Bench Test:** Audit your runner environment variables, shell scripts, and Surface 2 control-plane workflows. Do runners hold static admin keys, or do they use **OpenBao AppRole** for Surface 1 and **Action-Hash Elevation ** for Surface 2?
+- **Bench Test:** Audit your runner environment variables, shell scripts, and Surface 2 control-plane workflows. Do runners hold static admin keys, or do they use **OpenBao AppRole** for Surface 1 and **Action-Hash Elevation** for Surface 2?
 - **Scoring:**
   - **0 Points:** Long-lived admin tokens sit in CI secrets; scripts leak tokens via `curl` argv, `pgrep -lf`, BSD `sed` redaction failures, or `.metadata.annotations` dumps; agent loops call `op` on every iteration.
   - **5 Points:** Surface 1 and Surface 2 are separated, but human elevation uses time-window session MFA (15-minute open windows) instead of payload-hash binding.
-  - **10 Points:** Surface 1 runs on scoped **OpenBao AppRole** machine identities; Surface 2 requires **Action-Hash Elevation ** where the human Gatekeeper biometrically signs the exact 64-hex `sha256(tfplan.binary)`, consumed on first use. Secrets pass via `stdin` (`curl --config -`) and redaction uses Python.
+  - **10 Points:** Surface 1 runs on scoped **OpenBao AppRole** machine identities; Surface 2 requires **Action-Hash Elevation** where the human Gatekeeper biometrically signs the exact 64-hex `sha256(tfplan.binary)`, consumed on first use. Secrets pass via `stdin` (`curl --config -`) and redaction uses Python.
 
 ---
 
