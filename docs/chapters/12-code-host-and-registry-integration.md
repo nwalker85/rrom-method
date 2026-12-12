@@ -1,10 +1,10 @@
 # Chapter 12: Code Host & Registry Integration
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## Engineering the Automation Substrate
 
-On October 10, 2026, a Forgejo Actions job declared `runs-on: docker` and died mid-flight because it could not talk to a container socket. An agent inspecting the failure assumed the repository's `Dockerfile` or workflow syntax had regressed and began drafting a fix against the repo. The repo was innocent. On Ravenhelm's Forgejo estate, the label `runs-on: docker` is advertised by two physically distinct runner pools: the `Norns` light lane (which mounts a Docker-in-Docker socket into the job container) and the `eikthyrnir` scheduler pool (which runs isolated job containers without exposing a nested container socket). Guessing why a job failed without first querying Forgejo's `action_task` table to prove *which runner ID actually claimed the task* fabricates a false diagnosis every time.
+On October 10, 2026, a Forgejo Actions job declared `runs-on: docker` and died mid-flight because it could not talk to a container socket. An agent inspecting the failure assumed the repository's `Dockerfile` or workflow syntax had regressed and began drafting a fix against the repo. The repo was innocent. On Ravenhelm's Forgejo estate, the label `runs-on: docker` is advertised by two physically distinct runner pools: the `prod-cluster` light lane (which mounts a Docker-in-Docker socket into the job container) and the `build-host` scheduler pool (which runs isolated job containers without exposing a nested container socket). Guessing why a job failed without first querying Forgejo's `action_task` table to prove *which runner ID actually claimed the task* fabricates a false diagnosis every time.
 
 That runner pool collision sat next to two other CI traps on the bench. On September 16, 2026, the runner scheduler's health endpoint reported `active_jobs: 2, active_oldest_seconds: 0`. The dashboard was green. In reality, both runner containers had been wedged for **47 minutes**; the age counter returned `0` because the query defaulted to zero when the timestamp join missed. And when a failed job's log vanished from the Forgejo web UI and REST API with a 404, operators used to re-run the build blind, destroying the crime scene. The log was never gone. When Forgejo fails to flush a task log to object storage after an abrupt runner disconnect, the raw log chunks remain sitting in Forgejo's `dbfs` (`dbfs_meta` and `dbfs_data`) tables inside Postgres, waiting to be read directly with a SQL query.
 
@@ -13,11 +13,11 @@ A release methodology is only as honest as the code host, runner fleet, and arti
 | Pipeline Component | Infrastructure Target | Operational Mechanics & Invariants |
 | :--- | :--- | :--- |
 | **Ingress CI Trigger** | Push to `main` | Filtered by `paths-ignore` (`chart/**`, `docs/**`); watched by Expected-Fire Custodian. |
-| **Build & Test** | Ephemeral Runner (`eikthyrnir` / `Norns`) | Explicit runner pool targeting; compiles once; stamps OCI annotations; tags `:b<N>` and `:sha-<sha12>`. |
+| **Build & Test** | Ephemeral Runner (`build-host` / `prod-cluster`) | Explicit runner pool targeting; compiles once; stamps OCI annotations; tags `:b<N>` and `:sha-<sha12>`. |
 | **Network Ingestion** | `harbor-nginx` Internal Bypass | Direct LAN/Tailscale route bypasses Cloudflare 100 MB body caps; returns immutable `@sha256` digest. |
 | **UAT Soak Validation** | Staging Stream (`:uat`) | Argo CD reconciles `:uat` digest; live probes verify runtime health before release. |
 | **Release Promotion** | Tag `v*` Trigger | Parity Triangle + source parity verified; Registry v2 `PUT` retags existing digest to `:vX.Y.Z`. |
-| **Production Convergence** | Argo CD (`norns-gitops`) | GitOps pins `values.yaml` to immutable digest and chart version; rolling pod update. |
+| **Production Convergence** | Argo CD (`platform-gitops`) | GitOps pins `values.yaml` to immutable digest and chart version; rolling pod update. |
 
 ---
 
@@ -27,7 +27,7 @@ Before writing a single line of workflow YAML, an operator must know how the cod
 
 ### Trap 1: `runs-on: docker` Is Two Pools - Prove the Runner from `action_task`
 
-When multiple runner pools advertise a shared label like `docker`, the Forgejo scheduler assigns queued tasks to whichever daemon polls first. On Ravenhelm, a job picked up by the `Norns` light lane gets a Docker-in-Docker socket; the exact same job picked up by an `eikthyrnir` scheduler container does not.
+When multiple runner pools advertise a shared label like `docker`, the Forgejo scheduler assigns queued tasks to whichever daemon polls first. On Ravenhelm, a job picked up by the `prod-cluster` light lane gets a Docker-in-Docker socket; the exact same job picked up by an `build-host` scheduler container does not.
 
 Never guess which runner executed a job from the workflow file alone. Prove the runner assignment from `action_task` (or the task header) before diagnosing a failure:
 
@@ -45,7 +45,7 @@ LEFT JOIN action_runner r ON r.id = t.runner_id
 WHERE t.id = 48192;
 ```
 
-To eliminate routing roulette in production workflows, bind jobs that require specific hardware or socket capabilities to explicit pool labels (`runs-on: [self-hosted, eikthyrnir]`) rather than ambiguous generic labels.
+To eliminate routing roulette in production workflows, bind jobs that require specific hardware or socket capabilities to explicit pool labels (`runs-on: [self-hosted, build-host]`) rather than ambiguous generic labels.
 
 ### Trap 2: Wedged Runners Reporting `active_oldest_seconds: 0`
 
@@ -92,14 +92,14 @@ On September 16, 2026, a single-file markdown PR ran 380 tests for **9 minutes 2
 
 ### Network Topology: The `harbor-nginx` Bypass vs. Cloudflare 100 MB Caps
 
-On the Ravenhelm estate, public traffic to `harbor.ravenhelm.dev` routes through the `hrafngud` Cloudflare Zero Trust tunnel and `odin` Traefik. Pushing container layers from a self-hosted runner through the public hostname hits three walls:
+On the Ravenhelm estate, public traffic to `harbor.ravenhelm.dev` routes through the `hub-host` Cloudflare Zero Trust tunnel and `ops-host` Traefik. Pushing container layers from a self-hosted runner through the public hostname hits three walls:
 - **Cloudflare's 100 MB Body Cap:** Cloudflare terminates any single HTTP `POST` or `PATCH` blob upload over 100 MB with `HTTP 413 Request Entity Too Large`.
 - **Harbor's 200-on-Bad-Credentials Trap (`harbor-token-endpoint-returns-200-for-bad-credentials.md`):** Harbor's `/service/token` endpoint returns `HTTP 200 OK` with a validly signed JWT containing `access: []` even when handed wrong robot credentials. Testing registry auth with `curl -I` against `/service/token` always looks green; only an authenticated manifest write or `podman login` proves the credential works.
 - **Hairpin WAN Latency:** Sending multi-gigabyte OCI layers out to a public edge POP and back down a tunnel chokes uplink bandwidth and triggers `HTTP 524` origin timeouts.
 
 | Network Path | Ingress Target | Routing Substrate & Operational Result |
 | :--- | :--- | :--- |
-| **Fail Path: Public Edge Tunnel** | `https://harbor.ravenhelm.dev/v2/` | Runner $\to$ WAN $\to$ Cloudflare Edge $\to$ `hrafngud` Tunnel $\to$ Harbor. Layers $> 100$ MB die with HTTP 413. |
+| **Fail Path: Public Edge Tunnel** | `https://harbor.ravenhelm.dev/v2/` | Runner $\to$ WAN $\to$ Cloudflare Edge $\to$ `hub-host` Tunnel $\to$ Harbor. Layers $> 100$ MB die with HTTP 413. |
 | **Fastpath: Internal `harbor-nginx` Bypass** | `https://harbor-nginx.lan:8443/v2/` | Direct LAN / cluster route to `harbor-nginx` (`proxy_max_temp_file_size 0`, `client_max_body_size 0`). Zero payload caps. |
 
 Runners push directly through the internal `harbor-nginx` endpoint while tagging the manifest for `harbor.ravenhelm.dev` so downstream consumers verify a single canonical registry identity.
@@ -159,7 +159,7 @@ concurrency:
 jobs:
   ingress-build:
     name: Compile, Package & Ingress OCI Image
-    runs-on: [self-hosted, eikthyrnir]
+    runs-on: [self-hosted, build-host]
     timeout-minutes: 20
 
     steps:
@@ -196,7 +196,7 @@ jobs:
 
       - name: Compile and Package OCI Container Image
         env:
-          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/vitki"
+          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/reference-service"
           BUILD_ID: ${{ steps.meta.outputs.build }}
           COMMIT_SHA: ${{ steps.meta.outputs.sha }}
           BUILD_TIME: ${{ steps.meta.outputs.timestamp }}
@@ -207,12 +207,12 @@ jobs:
             --pull=always \
             --no-cache=false \
             --security-opt label=disable \
-            --label "org.opencontainers.image.title=vitki" \
-            --label "org.opencontainers.image.source=https://forgejo.ravenhelm.dev/nate/vitki" \
+            --label "org.opencontainers.image.title=reference-service" \
+            --label "org.opencontainers.image.source=https://forgejo.ravenhelm.dev/platform/reference-service" \
             --label "org.opencontainers.image.revision=${COMMIT_SHA}" \
             --label "org.opencontainers.image.created=${BUILD_TIME}" \
             --label "net.ravenmask.build=${BUILD_ID}" \
-            --label "net.ravenmask.builder=forgejo-eikthyrnir" \
+            --label "net.ravenmask.builder=forgejo-build-host" \
             -t "${INTERNAL_REGISTRY}:${BUILD_ID}" \
             -t "${INTERNAL_REGISTRY}:sha-${COMMIT_SHA}" \
             -t "${INTERNAL_REGISTRY}:uat" \
@@ -220,7 +220,7 @@ jobs:
 
       - name: Push Container Images via Internal harbor-nginx Link
         env:
-          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/vitki"
+          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/reference-service"
           BUILD_ID: ${{ steps.meta.outputs.build }}
           COMMIT_SHA: ${{ steps.meta.outputs.sha }}
         run: |
@@ -232,7 +232,7 @@ jobs:
       - name: Resolve and Guard Non-Empty Immutable Digest
         id: digest
         env:
-          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/vitki"
+          INTERNAL_REGISTRY: "harbor-nginx.lan:8443/platform/reference-service"
           BUILD_ID: ${{ steps.meta.outputs.build }}
         run: |
           set -euo pipefail
@@ -247,7 +247,7 @@ jobs:
       - name: Teardown Local Runner Images
         if: always()
         run: |
-          podman rmi -f $(podman images -q "harbor-nginx.lan:8443/platform/vitki") || true
+          podman rmi -f $(podman images -q "harbor-nginx.lan:8443/platform/reference-service") || true
           podman system prune -f --volumes || true
 ```
 
@@ -306,7 +306,7 @@ set -euo pipefail
 
 REGISTRY_HOST="${HARBOR_INTERNAL_HOST:-harbor-nginx.lan:8443}"
 PROJECT="platform"
-REPOSITORY="vitki"
+REPOSITORY="reference-service"
 
 curl_auth() {
   printf 'user = "%s:%s"\n' "${HARBOR_USER}" "${HARBOR_TOKEN}" | curl --config - "$@"
@@ -378,7 +378,7 @@ concurrency:
 jobs:
   verify:
     name: Enforce Release Parity Gates
-    runs-on: [self-hosted, eikthyrnir]
+    runs-on: [self-hosted, build-host]
     timeout-minutes: 5
 
     steps:
@@ -402,7 +402,7 @@ jobs:
   promote:
     name: Promote Artifact by Reference & Publish Chart
     needs: verify
-    runs-on: [self-hosted, eikthyrnir]
+    runs-on: [self-hosted, build-host]
     timeout-minutes: 10
 
     steps:
@@ -460,7 +460,7 @@ jobs:
             --username "$HARBOR_USER" \
             --password-stdin
           helm package chart/ --version "${SEMVER}" --app-version "${SEMVER}"
-          helm push "vitki-${SEMVER}.tgz" "oci://${HARBOR_INTERNAL_HOST}/charts"
+          helm push "reference-service-${SEMVER}.tgz" "oci://${HARBOR_INTERNAL_HOST}/charts"
 ```
 
 ---
@@ -471,12 +471,12 @@ jobs:
 | :--- | :--- | :--- |
 | **Ingress Runner (`build.yml`)** | `robot$platform+ci-ingress` | Push/pull on `platform/` only; cannot delete tags, alter immutability rules, or read cluster secrets. |
 | **Release Runner (`release.yml`)** | `robot$platform+ci-release` | Retag existing digests in `platform/`; push charts to `charts/`. Zero compiler execution. |
-| **Production Cluster (`Norns`)** | In-Cluster Argo CD | Zero inbound ports open to CI runners. Cluster pulls state strictly via outbound GitOps polling. |
+| **Production Cluster (`prod-cluster`)** | In-Cluster Argo CD | Zero inbound ports open to CI runners. Cluster pulls state strictly via outbound GitOps polling. |
 
 Every runner enforces three physical boundaries:
 1. **Service-Owned Robot Credentials:** Workflows authenticate with Harbor project-scoped robot accounts (`robot$platform+ci-ingress`) backed by **OpenBao**, never with a human operator's PAT (`control-runs-with-the-services-own-credential.md`).
 2. **Non-Persistent Git Checkouts:** Every `actions/checkout@v4` step sets `persist-credentials: false` so the job's Git token is never left sitting in `.git/config`.
-3. **Ephemeral Rootless Sandboxes:** `eikthyrnir` runners build inside rootless Podman user namespaces and wipe image caches on exit (`if: always()`).
+3. **Ephemeral Rootless Sandboxes:** `build-host` runners build inside rootless Podman user namespaces and wipe image caches on exit (`if: always()`).
 
 ---
 
@@ -484,7 +484,7 @@ Every runner enforces three physical boundaries:
 
 | Requirement | Verification Command / Target | Pass Criteria |
 | :--- | :--- | :--- |
-| **Explicit Runner Pool** | `runs-on` + `action_task` query | Explicit `[self-hosted, eikthyrnir]` label; verified in `action_task` |
+| **Explicit Runner Pool** | `runs-on` + `action_task` query | Explicit `[self-hosted, build-host]` label; verified in `action_task` |
 | **Path Filtering Guard** | `.forgejo/workflows/build.yml` | `paths-ignore` excludes `chart/**`, `docs/**`, `*.md`, `CHANGELOG.md` |
 | **Expected-Fire Custodian** | `repo_commits` vs `action_run` SQL | Alerts when a source merge to `main` has zero `build.yml` runs within 5m |
 | **Internal Registry Bypass** | Runner push endpoint | Pushes to `harbor-nginx.lan:8443` (zero Cloudflare 100 MB truncation) |

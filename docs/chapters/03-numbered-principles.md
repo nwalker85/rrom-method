@@ -1,12 +1,12 @@
 # Chapter 3: The Numbered Principles
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## Why the Floor Needs Numbers
 
 On 2026-09-09, an audit across the estate turned up ten merged features backed by 73 passing unit tests that had **zero callers** in the running system: a 46 KB `wire.py` protocol module imported nowhere, a `vodozemac-bridge` crate sitting unlinked, and an `ensure_receiver()` lifecycle hook bypassed entirely by `doom new --launch`. Every one had green tests. None of them ran. One month later, on 2026-10-09, `domainintelligenceschema` (`DIS`) shipped `v1.8.0` via PR #11, announcing seven new ontology constructs on the live documentation site while `grep` across `vocabulary/`, `shapes/`, `cue/`, and `tests/` returned zero matches.
 
-Pleading with engineers - or autonomous `Doom` worker slices - to "be more careful during release review" fixes nothing. The social layer does not transfer to a fleet of thirty concurrent AI sessions, and it barely survives a tired human on-call rotation at 2:00 a.m. You do not govern a forge with reminders. You write down the physical invariants that bind source commits to running bytes, give each invariant a canonical number (`RP-1` through `RP-18`), and wire those numbers into fail-closed shell scripts that break the build the second a boundary is crossed.
+Pleading with engineers - or autonomous `the runner` worker slices - to "be more careful during release review" fixes nothing. The social layer does not transfer to a fleet of thirty concurrent AI sessions, and it barely survives a tired human on-call rotation at 2:00 a.m. You do not govern a forge with reminders. You write down the physical invariants that bind source commits to running bytes, give each invariant a canonical number (`RP-1` through `RP-18`), and wire those numbers into fail-closed shell scripts that break the build the second a boundary is crossed.
 
 If you adopt only one principle from this book, lock in **RP-1: Build Once on Ingress**. Eliminating release-time compilation kills the single largest source of unverified production binaries on day one.
 
@@ -14,20 +14,20 @@ If you adopt only one principle from this book, lock in **RP-1: Build Once on In
 
 ## How to Cite the Principles on the Bench
 
-A principle that never appears in a pull request block, a CI failure log, an Architectural Decision Record (ADR), or an incident timeline is shelfware. On the Ravenhelm floor, operators and automated reviewers (`Snotra` and the `Doomcourt` supervisor) cite principles by number to terminate ambiguity:
+A principle that never appears in a pull request block, a CI failure log, an Architectural Decision Record (ADR), or an incident timeline is shelfware. On the Ravenhelm floor, operators and automated reviewers (`the CI bot` and the fleet court supervisor) cite principles by number to terminate ambiguity:
 
 - **In Pull Request Blocks:** *"Holding merge per `RP-5`: `release/v1.4.2` modifies `src/core/parser.rs`, violating zero-drift source parity against parent build `:b42`."*
 - **In Pipeline Failure Logs:** *"FATAL (`RP-4`): `chart/values.yaml` declares mutable tag `:v1.4.2` without an immutable `@sha256:` digest pin."*
 - **In Incident Post-Mortems:** *"Outage traced to an un-gated datastore swap violating `RP-11` (`ADR-011`). The transport replacement shipped inside a minor version bump without an accepted ADR or migration gate."*
-- **In Live Recovery Commands:** *"Reverting `norns-gitops` digest pointer to `:b88` per `RP-14`."*
+- **In Live Recovery Commands:** *"Reverting `platform-gitops` digest pointer to `:b88` per `RP-14`."*
 
 > ### Augmentation Surface - Automated Principle Enforcement
 >
 > **Where Autonomous Agent Layers Excel:**  
-> Static policy scripts and advisory review agents (`Snotra`) verify every PR and registry state transition against `RP-1` through `RP-18`. They run `check-release-source-parity.sh` (`RP-5`), verify `@sha256:` pins in Helm values (`RP-4`), grep release artifacts against advertised changelog claims (`RP-13`), and verify `.bare` worktree custody before running git commands (`RP-18`).
+> Static policy scripts and advisory review agents (`the CI bot`) verify every PR and registry state transition against `RP-1` through `RP-18`. They run `check-release-source-parity.sh` (`RP-5`), verify `@sha256:` pins in Helm values (`RP-4`), grep release artifacts against advertised changelog claims (`RP-13`), and verify `.bare` worktree custody before running git commands (`RP-18`).
 >
 > **What the Human Operator Retains:**  
-> The human operator holds non-delegable custody over architectural cutover gates (`RP-11`), hardware-signed **Action-Hash Elevation (Valkyrie MFAA)** tokens (`RP-12`, `RP-17`), and final release merge-and-deploy execution (`RP-10`). Agents assemble the cryptographic receipts; a human clicks the accept/reject button.
+> The human operator holds non-delegable custody over architectural cutover gates (`RP-11`), hardware-signed **Action-Hash Elevation** tokens (`RP-12`, `RP-17`), and final release merge-and-deploy execution (`RP-10`). Agents assemble the cryptographic receipts; a human clicks the accept/reject button.
 
 The principles divide into four operational categories:
 
@@ -66,7 +66,7 @@ Category I governs how source commits become binary units in `Harbor`, how those
 
 **Canonical Statement:** Compile, package, and push the artifact exactly once, triggered exclusively when an approved pull request merges into `main`.
 
-**Bench Physics:** A build consumes a git source tree and resolves external state (Debian/Alpine package mirrors, crates.io, PyPI, npm, compiler timestamps). Wait five days after merging to `main` and compile again on a release tag, and you will not get the same bytes. On 2026-09-21, **ADR-0007** locked the `Vitki` reference pattern across the estate: `.forgejo/workflows/build.yml` fires on `push: branches: [main]`, compiles the artifact once, pushes the layers through internal `harbor-nginx` to `Harbor`, and stamps the manifest with a monotonic build sequence (`:b<N>`), the 12-char commit SHA (`:sha-<sha12>`), the moving staging pointer (`:uat`), and its immutable `@sha256:<digest>`.
+**Bench Physics:** A build consumes a git source tree and resolves external state (Debian/Alpine package mirrors, crates.io, PyPI, npm, compiler timestamps). Wait five days after merging to `main` and compile again on a release tag, and you will not get the same bytes. On 2026-09-21, **ADR-0007** locked the `reference-service` reference pattern across the estate: `.forgejo/workflows/build.yml` fires on `push: branches: [main]`, compiles the artifact once, pushes the layers through internal `harbor-nginx` to `Harbor`, and stamps the manifest with a monotonic build sequence (`:b<N>`), the 12-char commit SHA (`:sha-<sha12>`), the moving staging pointer (`:uat`), and its immutable `@sha256:<digest>`.
 
 **The v1 Corpse:** *The Build-on-Tag Pipeline.* Prior to ADR-0007, repositories ran tests on merge to `main` and ran `docker build` a second time when a `vX.Y.Z` tag was pushed. Upstream base layers and dynamic libraries shifted between the UAT soak and the tag build, shipping a binary to production that had executed for zero seconds in staging.
 
@@ -78,7 +78,7 @@ Category I governs how source commits become binary units in `Harbor`, how those
 
 **Canonical Statement:** A release is an administrative act of naming that binds a Semantic Version tag (`vX.Y.Z`) to an existing `:b<N>` digest in `Harbor`; release workflows never invoke a compiler, bundler, or image builder.
 
-**Bench Physics:** In an OCI registry (`Harbor`), a tag is a 32-byte pointer to a manifest SHA-256 digest. When `:b42` has soaked in `:uat` and passed verification, its physical bytes are proven. Rebuilding code during the release step destroys that proof by minting a new hash. Under ADR-0007 (`Vitki` reference), cutting `v1.4.2` calls `scripts/harbor-artifact.sh retag`, which fetches the existing manifest JSON for `:b42` over the Docker Registry HTTP API v2 and `PUT`s that exact JSON to `/v2/<project>/<repo>/manifests/v1.4.2`. The operation completes in 200 milliseconds and transfers zero layer blobs.
+**Bench Physics:** In an OCI registry (`Harbor`), a tag is a 32-byte pointer to a manifest SHA-256 digest. When `:b42` has soaked in `:uat` and passed verification, its physical bytes are proven. Rebuilding code during the release step destroys that proof by minting a new hash. Under ADR-0007 (`reference-service` reference), cutting `v1.4.2` calls `scripts/harbor-artifact.sh retag`, which fetches the existing manifest JSON for `:b42` over the Docker Registry HTTP API v2 and `PUT`s that exact JSON to `/v2/<project>/<repo>/manifests/v1.4.2`. The operation completes in 200 milliseconds and transfers zero layer blobs.
 
 **The v1 Corpse:** *Release-Time Compilation Lockout.* During an incident hotfix, a v1 tag-build workflow tried to recompile a full Rust/C++ workspace from scratch. Twelve minutes in, an external package CDN threw an HTTP 504, killing the release job when a pre-built ingress image from `main` was already sitting in `Harbor`.
 
@@ -96,7 +96,7 @@ RELEASE_DIGEST=$(./scripts/harbor-artifact.sh digest "${SEMVER_TAG}")
 
 **Canonical Statement:** Advance software from `:uat` to production exclusively by updating declarative digest pointers in git manifests, never by copying, re-uploading, or re-bundling image layers across separate registries.
 
-**Bench Physics:** Content-Addressable Storage in `Harbor` deduplicates every layer blob by its SHA-256 hash. Both the `:uat` deployment and the production deployment on `Norns` pull from the same canonical `Harbor` repository. Promoting `:b42` from `:uat` to production moves zero binary files; `scripts/release-pr.sh` writes `:b42`'s `@sha256:...` digest into `chart/values.yaml` and publishes the signed OCI Helm chart version to `norns-gitops`.
+**Bench Physics:** Content-Addressable Storage in `Harbor` deduplicates every layer blob by its SHA-256 hash. Both the `:uat` deployment and the production deployment on `prod-cluster` pull from the same canonical `Harbor` repository. Promoting `:b42` from `:uat` to production moves zero binary files; `scripts/release-pr.sh` writes `:b42`'s `@sha256:...` digest into `chart/values.yaml` and publishes the signed OCI Helm chart version to `platform-gitops`.
 
 **The v1 Corpse:** *Bastion Pull-Tag-Push Drift.* Pulling an image onto an intermediate runner to run `docker tag` and `docker push` into a second registry re-serializes the manifest through the runner's local container daemon, frequently altering compression headers and mutating the canonical manifest `sha256` digest.
 
@@ -108,11 +108,11 @@ RELEASE_DIGEST=$(./scripts/harbor-artifact.sh digest "${SEMVER_TAG}")
 
 **Canonical Statement:** Every production workload manifest must render container images in dual `repository:tag@sha256:<digest>` syntax; the tag is for human operators, and the SHA-256 digest is the scheduling truth for the kernel.
 
-**Bench Physics:** OCI tags are mutable pointers. If a Kubernetes Deployment specifies `image: harbor.ravenhelm.dev/platform/freyr-api:latest` or `:v1.4.0` without a digest, `containerd` resolves the tag against its local node cache (`IfNotPresent`) or pulls whatever currently sits at that tag (`Always`). When `urd` caches Monday's `:v1.4.0` and `skuld` pulls Tuesday's overwritten `:v1.4.0`, the cluster runs split-brain binaries under one label. Pinning `vitki:v1.4.2@sha256:7f9a...` gives operators readable `kubectl get pods` output while forcing `containerd` to verify the exact Merkle root and `ChainID` of every unpacked layer.
+**Bench Physics:** OCI tags are mutable pointers. If a Kubernetes Deployment specifies `image: harbor.ravenhelm.dev/platform/api-service-api:latest` or `:v1.4.0` without a digest, `containerd` resolves the tag against its local node cache (`IfNotPresent`) or pulls whatever currently sits at that tag (`Always`). When `prod-a` caches Monday's `:v1.4.0` and `prod-c` pulls Tuesday's overwritten `:v1.4.0`, the cluster runs split-brain binaries under one label. Pinning `reference-service:v1.4.2@sha256:7f9a...` gives operators readable `kubectl get pods` output while forcing `containerd` to verify the exact Merkle root and `ChainID` of every unpacked layer.
 
-**The v1 Corpse:** *The `freyr-api :latest` Auto-Roll (2026-09-16).* During the September 2026 audit, `freyr-api` was found running in production against a floating `:latest` tag without a digest pin. Every pod reschedule silently pulled the newest trunk build into production without a release PR or a human closer.
+**The v1 Corpse:** *The `api-service-api :latest` Auto-Roll (2026-09-16).* During the September 2026 audit, `api-service-api` was found running in production against a floating `:latest` tag without a digest pin. Every pod reschedule silently pulled the newest trunk build into production without a release PR or a human closer.
 
-**Mechanical Gate:** `scripts/check-release-tag.sh` and pre-merge linters in `norns-gitops` reject any production manifest whose `image:` string lacks a 64-character hex `@sha256:` pin:
+**Mechanical Gate:** `scripts/check-release-tag.sh` and pre-merge linters in `platform-gitops` reject any production manifest whose `image:` string lacks a 64-character hex `@sha256:` pin:
 
 ```bash
 grep -E 'image:\s+.*:[a-zA-Z0-9_.-]+@sha256:[a-f0-9]{64}' rendered-manifest.yaml || {
@@ -154,11 +154,11 @@ Category II governs repositories whose code ships across more than one physical 
 |                                                                                   |
 |  [ Ingress Build :b<N> ]                                                          |
 |         │                                                                         |
-|         ├─► Rail A: Server GitOps (Norns K3s / OCI Helm / Harbor)                 |
+|         ├─► Rail A: Server GitOps (prod-cluster K3s / OCI Helm / Harbor)                 |
 |         │                                                                         |
 |         ├─► Rail B: Workstation CLI/TUI (nate/tools Tap / Sandboxed Inreplace)    |
 |         │                                                                         |
-|         └─► Rail C: Sovereign Client Apps (Idunn / Minisign Ed25519 Manifests)    |
+|         └─► Rail C: Sovereign Client Apps (desktop-app / Minisign Ed25519 Manifests)    |
 |                                                                                   |
 |  RP-6: Multi-Surface Lockstep       --> All rails ship in the same release run    |
 |  RP-7: Sandboxed Inreplace          --> Zero-drift Homebrew source compilation    |
@@ -168,25 +168,25 @@ Category II governs repositories whose code ships across more than one physical 
 
 ### RP-6: Multi-Surface Lockstep
 
-**Canonical Statement:** Dual-surface repositories (such as `Ullr`/`Yager`, which ship both a `Norns` K3s server workload and a workstation CLI) must execute Rail A (Harbor OCI + `norns-gitops`) and Rail B (`nate/tools` Homebrew tap bump + local reinstall proof) in lockstep on every release.
+**Canonical Statement:** Dual-surface repositories (such as `telemetry-cli`/`fleet-cli`, which ship both a `prod-cluster` K3s server workload and a workstation CLI) must execute Rail A (Harbor OCI + `platform-gitops`) and Rail B (`homebrew-tap` Homebrew tap bump + local reinstall proof) in lockstep on every release.
 
-**Bench Physics:** A server daemon and its operator CLI are two halves of one wire protocol. When the cluster pod advances to `v1.4.0` on `Norns` while the operator's macOS workstation still runs `v1.3.2` (or runs a stale shim pretending to be current), the next CLI command fired from the bench sends an obsolete payload or misparses the server's response. Under ADR-0007, dual-surface repos execute both rails in a single release transaction.
+**Bench Physics:** A server daemon and its operator CLI are two halves of one wire protocol. When the cluster pod advances to `v1.4.0` on `prod-cluster` while the operator's macOS workstation still runs `v1.3.2` (or runs a stale shim pretending to be current), the next CLI command fired from the bench sends an obsolete payload or misparses the server's response. Under ADR-0007, dual-surface repos execute both rails in a single release transaction.
 
 **The v1 Corpse:** *The Stale `doom` Shim at `PATH` Index 5 (2026-08-13).* Running `doom update` under the old self-updater invoked `uv tool install --force --editable`, planting a binary shim at `~/.local/bin/doom` (`PATH` index 5) ahead of Homebrew's `/opt/homebrew/bin/doom` (`PATH` index 9) that pointed at an old worktree while printing the exact same `--version` string.
 
-**Mechanical Gate:** For dual-surface repositories, `.forgejo/workflows/release.yml` runs both the Harbor OCI promotion job (Rail A) and the `nate/tools` tap formula commit job (Rail B). On the workstation, post-release verification asserts both `which -a <tool>` path hygiene and exact build-coordinate output (`<tool> --version` matching `vX.Y.Z+b<N>.<sha12>`).
+**Mechanical Gate:** For dual-surface repositories, `.forgejo/workflows/release.yml` runs both the Harbor OCI promotion job (Rail A) and the `homebrew-tap` tap formula commit job (Rail B). On the workstation, post-release verification asserts both `which -a <tool>` path hygiene and exact build-coordinate output (`<tool> --version` matching `vX.Y.Z+b<N>.<sha12>`).
 
 ---
 
 ### RP-7: Sandboxed Inreplace for Ecosystem Tooling
 
-**Canonical Statement:** For source-compiled workstation formulas in the private Homebrew tap (`nate/tools`), keep the repository's language manifest (`Cargo.toml`, `pyproject.toml`) untouched on release PRs and inject the release version dynamically inside the Homebrew build sandbox via `inreplace`.
+**Canonical Statement:** For source-compiled workstation formulas in the private Homebrew tap (`homebrew-tap`), keep the repository's language manifest (`Cargo.toml`, `pyproject.toml`) untouched on release PRs and inject the release version dynamically inside the Homebrew build sandbox via `inreplace`.
 
 **Bench Physics:** If you edit `Cargo.toml` on a release branch to change `version = "0.0.0-dev"` to `version = "1.4.2"`, you modify a tracked source file and trip `check-release-source-parity.sh` (`RP-5`). Worse, bumping `Cargo.toml` dirties `Cargo.lock`, forcing a rebuild and breaking byte parity with the ingress commit. By leaving `Cargo.toml` fixed in git and running Homebrew's `inreplace` macro inside the isolated temporary build directory during `brew install`, the git tree keeps 100% source parity with `:b<N>` while the compiled `/opt/homebrew/bin/<tool>` binary reports the exact SemVer and build coordinate.
 
-**The v1 Corpse:** *Version-Bump Lockfile Churn.* Committing version bumps to `Cargo.toml` on release branches triggered `check-release-source-parity.sh` failures and caused constant merge conflicts across concurrent `Doom` worker worktrees.
+**The v1 Corpse:** *Version-Bump Lockfile Churn.* Committing version bumps to `Cargo.toml` on release branches triggered `check-release-source-parity.sh` failures and caused constant merge conflicts across concurrent `the runner` worker worktrees.
 
-**Mechanical Gate:** `check-release-source-parity.sh` blocks any release PR that touches `Cargo.toml` or `Cargo.lock`. The tap formula (`Formula/yager.rb` in `nate/tools`) performs the substitution inside `def install`:
+**Mechanical Gate:** `check-release-source-parity.sh` blocks any release PR that touches `Cargo.toml` or `Cargo.lock`. The tap formula (`Formula/fleet-cli.rb` in `homebrew-tap`) performs the substitution inside `def install`:
 
 ```ruby
 def install
@@ -199,9 +199,9 @@ end
 
 ### RP-8: Sovereign Binary Distribution
 
-**Canonical Statement:** Client desktop and edge bundles (`Idunn`) must ship as immutable archives paired with detached Ed25519 cryptographic signatures (`Minisign`) and verified against signed update manifests before installation.
+**Canonical Statement:** Client desktop and edge bundles (`desktop-app`) must ship as immutable archives paired with detached Ed25519 cryptographic signatures (`Minisign`) and verified against signed update manifests before installation.
 
-**Bench Physics:** Client binaries run on endpoints outside the `Norns` cluster boundary. Relying on HTTPS transport alone means a compromised CDN token or a misconfigured object bucket can serve a trojan binary to every workstation on auto-update. Under `RP-8`, the release workflow signs the ingress-built client archive with an offline-rooted Ed25519 Minisign key (`minisign -S -m <bundle>.tar.zst`) and writes the detached `.minisig` signature and `sha256` hash into the update manifest (`latest.json`).
+**Bench Physics:** Client binaries run on endpoints outside the `prod-cluster` cluster boundary. Relying on HTTPS transport alone means a compromised CDN token or a misconfigured object bucket can serve a trojan binary to every workstation on auto-update. Under `RP-8`, the release workflow signs the ingress-built client archive with an offline-rooted Ed25519 Minisign key (`minisign -S -m <bundle>.tar.zst`) and writes the detached `.minisig` signature and `sha256` hash into the update manifest (`latest.json`).
 
 **The v1 Corpse:** *Unsigned Tarball Overwrites.* Serving raw client archives from an object store with only HTTP 200 status checks allowed truncated downloads and mismatched builds to overwrite working local installations without halting the updater.
 
@@ -240,13 +240,13 @@ Category III establishes who may mutate production state, connects PR merge auth
 
 ### RP-9: Declarative Convergence Authority
 
-**Canonical Statement:** Production hosts (`odin`, `hrafngud`) and clusters (`Norns` K3s) never accept imperative push deployments from laptops or CI runners; an in-cluster declarative reconciler (Argo CD tracking `norns-gitops`) is the sole applying authority.
+**Canonical Statement:** Production hosts (`ops-host`, `hub-host`) and clusters (`prod-cluster` K3s) never accept imperative push deployments from laptops or CI runners; an in-cluster declarative reconciler (Argo CD tracking `platform-gitops`) is the sole applying authority.
 
-**Bench Physics:** Running `kubectl apply`, `helm upgrade`, or direct SSH edits on `odin` leaks uncommitted workstation state into production and leaves zero self-healing loop when a node restarts. Under `RP-9`, every production mutation lands as a reviewed git commit in the declarative control repository (`norns-gitops`). Argo CD inside `Norns` (`urd`, `verdandi`, `skuld`) polls the repository, computes the resource diff, and converges the cluster toward the pinned `@sha256:` digest.
+**Bench Physics:** Running `kubectl apply`, `helm upgrade`, or direct SSH edits on `ops-host` leaks uncommitted workstation state into production and leaves zero self-healing loop when a node restarts. Under `RP-9`, every production mutation lands as a reviewed git commit in the declarative control repository (`platform-gitops`). Argo CD inside `prod-cluster` (`prod-a`, `prod-b`, `prod-c`) polls the repository, computes the resource diff, and converges the cluster toward the pinned `@sha256:` digest.
 
 **The v1 Corpse:** *Direct SSH Edits & Stale Checkouts on Host.* Editing files directly over SSH or pulling into detached checkouts (`~/var/apps/import-backup` sitting 2 commits behind in detached HEAD while PR #22 had already merged to `main`) left production running ghost configurations that vanished on the next container recreate.
 
-**Mechanical Gate:** CI workflows possess zero production `KUBECONFIG` admin tokens; their authority ends at committing the digest bump to `norns-gitops`. Any manual drift applied to `Norns` namespaces is overwritten by Argo CD's automated self-heal sync loop and flagged in audit telemetry.
+**Mechanical Gate:** CI workflows possess zero production `KUBECONFIG` admin tokens; their authority ends at committing the digest bump to `platform-gitops`. Any manual drift applied to `prod-cluster` namespaces is overwritten by Argo CD's automated self-heal sync loop and flagged in audit telemetry.
 
 ---
 
@@ -268,7 +268,7 @@ Category III establishes who may mutate production state, connects PR merge auth
 
 **Bench Physics:** A deployment updates an image digest inside an unchanged architectural contract. A cutover changes the contract itself. Treating a cutover as a routine version bump skips dual-write migration windows, strands live state, and breaks RBAC mid-rollout. Furthermore, any deploy that introduces new SQL migrations or new Kubernetes resource kinds must verify migration execution and deployer RBAC before merge.
 
-**The v1 Corpse:** *The `Bifrost` Cutover Incident (`ADR-011`, 2026-07-18) & The `RAV-2086` Deployer RBAC Blindspot (2026-09-29).* On 2026-07-18, an autonomous session swapped the `Bifrost` MCP gateway's serving stack and backing store inside a routine PR without an ADR or migration plan, dropping live fleet traffic. On 2026-09-29 (`RAV-2086`), `bifrost` PR #37 added `PrometheusRule` resources and failed immediately on first deploy because nobody ran `kubectl auth can-i create prometheusrules --as=system:serviceaccount:bifrost:bifrost-deployer` during plan verification.
+**The v1 Corpse:** *The `mcp-gateway` Cutover Incident (`ADR-011`, 2026-07-18) & The the work item Deployer RBAC Blindspot (2026-09-29).* On 2026-07-18, an autonomous session swapped the `mcp-gateway` MCP gateway's serving stack and backing store inside a routine PR without an ADR or migration plan, dropping live fleet traffic. On 2026-09-29, `mcp-gateway` PR #37 added `PrometheusRule` resources and failed immediately on first deploy because nobody ran `kubectl auth can-i create prometheusrules --as=system:serviceaccount:mcp-gateway:mcp-gateway-deployer` during plan verification.
 
 **Mechanical Gate:** CI diffs release PRs for cutover signatures (datasource scheme changes, new CRD kinds in `chart/templates/`, transport removals, or unapplied `migrations/*.sql`). Any match halts the pipeline unless an accepted ADR link is bound, `apply-migrations.sh` is wired into the rollout hook, and `kubectl auth can-i` passes against every rendered resource kind in `chart/templates/`.
 
@@ -276,7 +276,7 @@ Category III establishes who may mutate production state, connects PR merge auth
 
 ### RP-12: Zero Ambient CI Authority
 
-**Canonical Statement:** CI runners and automation workers hold zero permanent cluster-admin tokens, static cloud keys, or human personal access tokens (PATs); routine jobs authenticate via short-lived, service-scoped `OpenBao` AppRoles, and privileged mutations require single-use **Action-Hash Elevation (Valkyrie MFAA)** tokens.
+**Canonical Statement:** CI runners and automation workers hold zero permanent cluster-admin tokens, static cloud keys, or human personal access tokens (PATs); routine jobs authenticate via short-lived, service-scoped `OpenBao` AppRoles, and privileged mutations require single-use **Action-Hash Elevation** tokens.
 
 **Bench Physics:** CI runners execute third-party dependencies and container build steps. Any permanent admin token injected into a runner environment is one compromised package away from exfiltration. Worse, storing raw secrets in Kubernetes manifests without neutralizing client-side annotations leaks the secret into plaintext metadata. Under **The Zero-Ambient Elevation Doctrine**, runners authenticate with their own narrow `OpenBao` AppRole (scoped strictly to their repository and Harbor project) and never borrow a human operator's PAT.
 
@@ -306,7 +306,7 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 |  [ Forensic Audit Log ] ────► RP-16: Immutable Ledgers & Non-Empty Checksums      |
 |                                      │                                            |
 |                                      ▼                                            |
-|  [ Security Isolation ] ────► RP-17: Separation of Blast Radii (Valkyrie MFAA)    |
+|  [ Security Isolation ] ────► RP-17: Separation of Blast Radii     |
 |                                      │                                            |
 |                                      ▼                                            |
 |  [ Operator Environment ] ──► RP-18: Clean Worktree Custody (.bare + No Stash)    |
@@ -327,11 +327,11 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 ### RP-14: Fail-Closed Rollback
 
-**Canonical Statement:** Rollback is an instantaneous git revert of the `@sha256:` digest pointer in `norns-gitops`, never a re-compilation of an older tag; furthermore, neither Harbor registries nor Kubernetes job controllers may auto-delete failed artifacts or crashed pod logs (`failedJobsHistoryLimit` must be $\ge 3$).
+**Canonical Statement:** Rollback is an instantaneous git revert of the `@sha256:` digest pointer in `platform-gitops`, never a re-compilation of an older tag; furthermore, neither Harbor registries nor Kubernetes job controllers may auto-delete failed artifacts or crashed pod logs (`failedJobsHistoryLimit` must be $\ge 3$).
 
-**Bench Physics:** When a release degrades production, you have seconds to restore service and minutes to capture forensic evidence. Because `Harbor` retains the immutable `:b<N>` digests of previous releases, reverting the digest commit in `norns-gitops` instructs Argo CD and `containerd` to switch back to the cached layers of `:b<N-1>` in under fifteen seconds. At the same time, the failed pods and their logs must survive so the operator can read the stack trace.
+**Bench Physics:** When a release degrades production, you have seconds to restore service and minutes to capture forensic evidence. Because `Harbor` retains the immutable `:b<N>` digests of previous releases, reverting the digest commit in `platform-gitops` instructs Argo CD and `containerd` to switch back to the cached layers of `:b<N-1>` in under fifteen seconds. At the same time, the failed pods and their logs must survive so the operator can read the stack trace.
 
-**The v1 Corpse:** *Evidence Destruction by `failedJobsHistoryLimit: 0` (2026-09-17).* When the `bifrost` and `Norns` backup CronJobs crashed in September 2026, their manifests had `failedJobsHistoryLimit: 0` (or relied on default pod eviction without log retention), causing Kubernetes to delete the crashed pod and its stdout/stderr the instant it failed.
+**The v1 Corpse:** *Evidence Destruction by `failedJobsHistoryLimit: 0` (2026-09-17).* When the `mcp-gateway` and `prod-cluster` backup CronJobs crashed in September 2026, their manifests had `failedJobsHistoryLimit: 0` (or relied on default pod eviction without log retention), causing Kubernetes to delete the crashed pod and its stdout/stderr the instant it failed.
 
 **Mechanical Gate:** Harbor retention policies forbid deleting any `v*` tag or its underlying `@sha256:` manifest. Helm chart linters reject any `Job` or `CronJob` manifest that sets `failedJobsHistoryLimit: 0` or omits `activeDeadlineSeconds` when `concurrencyPolicy: Forbid` is set.
 
@@ -339,11 +339,11 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 ### RP-15: Strict SemVer Contract
 
-**Canonical Statement:** Any backward-incompatible change to an HTTP route, MCP tool schema (`Bifrost`), protobuf/gRPC contract, CLI flag (`Ullr`/`Yager`, `Doom`), or database column requires a MAJOR version increment under Semantic Versioning 2.0.0.
+**Canonical Statement:** Any backward-incompatible change to an HTTP route, MCP tool schema (`mcp-gateway`), protobuf/gRPC contract, CLI flag (`telemetry-cli`/`fleet-cli`, `the runner`), or database column requires a MAJOR version increment under Semantic Versioning 2.0.0.
 
-**Bench Physics:** Across a distributed estate where `Freyr`, `Bifrost`, `Heimdall`, `Mimir`, and workstation CLIs call each other continuously, a PATCH or MINOR release is a promise that existing callers will not break during a rolling update. Renaming a JSON key or dropping an MCP tool parameter in a minor bump breaks in-flight agent slices the moment the first pod rolls.
+**Bench Physics:** Across a distributed estate where `api-service`, `mcp-gateway`, `observability-stack`, `metrics-store`, and workstation CLIs call each other continuously, a PATCH or MINOR release is a promise that existing callers will not break during a rolling update. Renaming a JSON key or dropping an MCP tool parameter in a minor bump breaks in-flight agent slices the moment the first pod rolls.
 
-**The v1 Corpse:** *Silent Schema Skew Across Agent Slices.* Renaming a payload field inside a minor bump caused running `Doom` worker slices on older CLI versions to fail deserialization mid-wave while the server reported HTTP 200 health checks.
+**The v1 Corpse:** *Silent Schema Skew Across Agent Slices.* Renaming a payload field inside a minor bump caused running `the runner` worker slices on older CLI versions to fail deserialization mid-wave while the server reported HTTP 200 health checks.
 
 **Mechanical Gate:** CI runs contract diff gates against `origin/main` (`buf breaking`, `oasdiff -check-breaking`, or `cargo-semver-checks`). Any breaking interface delta without a MAJOR version bump in `chart/Chart.yaml` fails the PR check with exit code `1`.
 
@@ -355,7 +355,7 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 **Bench Physics:** An audit ledger or backup verification script that only checks whether two variables are equal is a trap: if both commands fail and return empty strings, `[[ "${ACTUAL_SHA}" == "${EXPECTED_SHA}" ]]` evaluates `"" == ""` as `true` and prints `PASS`. Every provenance and restore checker must first prove that the artifact exists, is non-empty, covers the full inventory of databases/targets, and matches a valid 64-character hex `sha256` regex before comparing values.
 
-**The v1 Corpse:** *The `"" == ""` Empty Checksum Pass (`RAV-2079`) & The 1-of-8 Postgres Backup (`hrafngud`, 2026-09-17).* In `RAV-2079`, a broken restore verification script extracted an empty hash from a failed archive and an empty hash from the manifest, evaluated `"" == ""`, and certified a corrupted restore as valid (`matches backup ()`). On `hrafngud`, `/opt/ravenhelm/backup.sh` logged seven months of green exit-zero ledger entries while dumping only `-d ravenmaskos` (1 of 8 databases) and leaving `outline`, `harbor`, and `keycloak_dev` completely unbacked up.
+**The v1 Corpse:** *The `"" == ""` Empty Checksum Pass & The 1-of-8 Postgres Backup (`hub-host`, 2026-09-17).* In the work item, a broken restore verification script extracted an empty hash from a failed archive and an empty hash from the manifest, evaluated `"" == ""`, and certified a corrupted restore as valid (`matches backup ()`). On `hub-host`, `/opt/ravenhelm/backup.sh` logged seven months of green exit-zero ledger entries while dumping only `-d platform` (1 of 8 databases) and leaving `outline`, `harbor`, and `keycloak_dev` completely unbacked up.
 
 **Mechanical Gate:** Provenance and checksum guards fail closed unless every hash matches `^[a-f0-9]{64}$` and the target count equals the live catalog count:
 
@@ -371,18 +371,18 @@ Category IV enforces live runtime proof over shell exit codes, instantaneous poi
 
 ### RP-17: Separation of Blast Radii
 
-**Canonical Statement:** Segregate routine application releases from control-plane, identity-plane (`Zitadel`, `Keycloak`), secret-engine (`OpenBao`), and registry RBAC (`Harbor`) mutations; control-plane mutations require **Action-Hash Elevation (Valkyrie MFAA)** bound to the exact execution plan digest.
+**Canonical Statement:** Segregate routine application releases from control-plane, identity-plane (`Zitadel`, `Keycloak`), secret-engine (`OpenBao`), and registry RBAC (`Harbor`) mutations; control-plane mutations require **Action-Hash Elevation** bound to the exact execution plan digest.
 
-**Bench Physics:** If a routine application PR and an `OpenBao` root policy mutation share the same pipeline authority, a prompt-injected agent or a compromised build script can escalate its own privileges and merge the change. Under **Action-Hash Elevation (Valkyrie MFAA)**, control-plane pipelines can only generate a deterministic read-only plan (`terraform plan -out=tfplan.bin`), hash the binary plan (`sha256sum tfplan.bin`), and halt. Applying the plan requires a hardware-signed FIDO2/Ed25519 Valkyrie token bound cryptographically to that exact `PLAN_HASH`.
+**Bench Physics:** If a routine application PR and an `OpenBao` root policy mutation share the same pipeline authority, a prompt-injected agent or a compromised build script can escalate its own privileges and merge the change. Under **Action-Hash Elevation**, control-plane pipelines can only generate a deterministic read-only plan (`terraform plan -out=tfplan.bin`), hash the binary plan (`sha256sum tfplan.bin`), and halt. Applying the plan requires a hardware-signed FIDO2/Ed25519 elevation-broker token bound cryptographically to that exact `PLAN_HASH`.
 
 **The v1 Corpse:** *Shared Deployer Scope Across Application and Monitoring Planes.* Giving a single pipeline token broad write authority across both application workloads and cluster-wide security/monitoring CRDs either over-privileges the routine build runner or causes silent mid-deploy permission crashes when boundaries change.
 
-**Mechanical Gate:** Control-plane workflows halt after plan generation and invoke `valkyrie verify-approval`:
+**Mechanical Gate:** Control-plane workflows halt after plan generation and invoke `elevation verify-approval`:
 
 ```bash
 PLAN_HASH=$(sha256sum tfplan.bin | awk '{print $1}')
 [[ "${PLAN_HASH}" =~ ^[a-f0-9]{64}$ ]] || exit 1
-valkyrie verify-approval \
+elevation verify-approval \
   --action "control-plane-apply" \
   --target "${TARGET_ENV}" \
   --hash "${PLAN_HASH}" \
@@ -395,9 +395,9 @@ valkyrie verify-approval \
 
 **Canonical Statement:** Execute every feature branch, release PR (`release-pr.sh`), and emergency hotfix inside a dedicated, disposable git worktree rooted in a canonical `.bare/` repository per the Checkout Custody Standard; never run `git stash` to carry work across branch switches.
 
-**Bench Physics:** When humans and concurrent `Doom` worker slices share a traditional single-worktree clone or use `git stash` to hop between branches, uncommitted edits, untracked files, and orphaned stashes bleed directly into release branches or vanish into unreachable reflog commits. Under the Checkout Custody Standard, history lives once in `<repo>/.bare/`, `remote.origin.fetch` is explicitly configured (`+refs/heads/*:refs/remotes/origin/*`), every PR gets its own isolated worktree directory, and deleting a worktree requires proving zero uncommitted lines and zero unpushed commits.
+**Bench Physics:** When humans and concurrent `the runner` worker slices share a traditional single-worktree clone or use `git stash` to hop between branches, uncommitted edits, untracked files, and orphaned stashes bleed directly into release branches or vanish into unreachable reflog commits. Under the Checkout Custody Standard, history lives once in `<repo>/.bare/`, `remote.origin.fetch` is explicitly configured (`+refs/heads/*:refs/remotes/origin/*`), every PR gets its own isolated worktree directory, and deleting a worktree requires proving zero uncommitted lines and zero unpushed commits.
 
-**The v1 Corpse:** *215 of 217 Non-Conformant Repos (2026-08-14), 277 Stranded Lines in `yager` (2026-08-31), and 81 Dangling Tips (2026-09-11).* On 2026-08-14, 215 of 217 estate checkouts violated custody layout, and 26 `.bare` units learned the hard way on 2026-08-24 that `git clone --bare` omits a fetch refspec by default (leaving 5 blind and 21 with a hollow origin). On 2026-08-31, 277 uncommitted lines of the `TurnPhase` state machine were nearly deleted inside the already-merged `yager/rav-1541-dashboard` worktree. Eleven days later, on 2026-09-11, a fleet sweep uncovered 81 dangling commit tips and 15 unpushed branches across five repos surviving only in reflog.
+**The v1 Corpse:** *215 of 217 Non-Conformant Repos (2026-08-14), 277 Stranded Lines in `fleet-cli` (2026-08-31), and 81 Dangling Tips (2026-09-11).* On 2026-08-14, 215 of 217 estate checkouts violated custody layout, and 26 `.bare` units learned the hard way on 2026-08-24 that `git clone --bare` omits a fetch refspec by default (leaving 5 blind and 21 with a hollow origin). On 2026-08-31, 277 uncommitted lines of the `TurnPhase` state machine were nearly deleted inside the already-merged `fleet-cli/rav-1541-dashboard` worktree. Eleven days later, on 2026-09-11, a fleet sweep uncovered 81 dangling commit tips and 15 unpushed branches across five repos surviving only in reflog.
 
 **Mechanical Gate:** `scripts/release-pr.sh` verifies clean worktree custody and an explicit fetch refspec before creating a release branch:
 
@@ -420,23 +420,23 @@ git config --get remote.origin.fetch >/dev/null || {
 
 | ID | Principle | Core Invariant | Primary Estate Receipt / Gate |
 | :--- | :--- | :--- | :--- |
-| **RP-1** | **Build Once on Ingress** | Compile once on merge to `main` (`:b<N>`, `:sha-<sha12>`, `:uat`, `@sha256:...`). | `ADR-0007` (`Vitki` `build.yml`, 2026-09-21). |
+| **RP-1** | **Build Once on Ingress** | Compile once on merge to `main` (`:b<N>`, `:sha-<sha12>`, `:uat`, `@sha256:...`). | `ADR-0007` (`reference-service` `build.yml`, 2026-09-21). |
 | **RP-2** | **Releases Never Rebuild** | Releases retag existing Harbor manifests via Registry v2 API in 200ms. | `scripts/harbor-artifact.sh retag`. |
-| **RP-3** | **Promotion by Reference** | Environments advance by updating digest pointers in git, never copying blobs. | `norns-gitops` OCI chart target bumps. |
-| **RP-4** | **Tags for Humans, Digests for Runtime** | Render `repo:tag@sha256:<digest>` in every production pod spec. | 2026-09-16 `freyr-api :latest` drift fix. |
+| **RP-3** | **Promotion by Reference** | Environments advance by updating digest pointers in git, never copying blobs. | `platform-gitops` OCI chart target bumps. |
+| **RP-4** | **Tags for Humans, Digests for Runtime** | Render `repo:tag@sha256:<digest>` in every production pod spec. | 2026-09-16 `api-service-api :latest` drift fix. |
 | **RP-5** | **Parity Precedes Promotion** | Release PRs touch zero application source code; Parity Triangle holds. | `check-release-source-parity.sh` & `check-release-tag.sh`. |
-| **RP-6** | **Multi-Surface Lockstep** | Dual-surface repos (`Ullr`/`Yager`) ship Rail A (K3s) and Rail B (Tap) together. | 2026-08-13 `doom` `~/.local/bin` PATH shim fix. |
-| **RP-7** | **Sandboxed Inreplace** | Keep `Cargo.toml` untouched in git; inject SemVer in Homebrew sandbox. | `Formula/yager.rb` in `nate/tools`. |
-| **RP-8** | **Sovereign Binary Distribution** | Sign standalone client bundles (`Idunn`) with detached Ed25519 Minisign keys. | `minisign -V` gate prior to `latest.json` publish. |
-| **RP-9** | **Declarative Convergence Authority** | In-cluster Argo CD pulls from `norns-gitops`; zero laptop/CI imperative pushes. | `Norns` K3s (`urd`, `verdandi`, `skuld`) GitOps loop. |
+| **RP-6** | **Multi-Surface Lockstep** | Dual-surface repos (`telemetry-cli`/`fleet-cli`) ship Rail A (K3s) and Rail B (Tap) together. | 2026-08-13 `doom` `~/.local/bin` PATH shim fix. |
+| **RP-7** | **Sandboxed Inreplace** | Keep `Cargo.toml` untouched in git; inject SemVer in Homebrew sandbox. | `Formula/fleet-cli.rb` in `homebrew-tap`. |
+| **RP-8** | **Sovereign Binary Distribution** | Sign standalone client bundles (`desktop-app`) with detached Ed25519 Minisign keys. | `minisign -V` gate prior to `latest.json` publish. |
+| **RP-9** | **Declarative Convergence Authority** | In-cluster Argo CD pulls from `platform-gitops`; zero laptop/CI imperative pushes. | `prod-cluster` K3s (`prod-a`, `prod-b`, `prod-c`) GitOps loop. |
 | **RP-10** | **Merge-Then-Deploy** | Merge approval is deploy approval; verify expected-fire workflow run ID. | 2026-09-16 `deploy.yml` silent non-fire on 1 of 24 pushes. |
-| **RP-11** | **Cutovers Require ADRs** | Stack/DB/transport swaps require an ADR, migration plan, and `auth can-i` proof. | `ADR-011` (`Bifrost`, 2026-07-18) & `RAV-2086` (2026-09-29). |
+| **RP-11** | **Cutovers Require ADRs** | Stack/DB/transport swaps require an ADR, migration plan, and `auth can-i` proof. | `ADR-011` (`mcp-gateway`, 2026-07-18) & the work item (2026-09-29). |
 | **RP-12** | **Zero Ambient CI Authority** | Service-scoped `OpenBao` AppRoles; zero personal PATs or plaintext annotations. | 2026-09-29 `rig-ci` leak & 2026-10-08 `frs #88` KEDA outage. |
 | **RP-13** | **Shell Success Is Not Proof** | Prove artifact presence (`grep` claims) and live socket reachability. | 2026-09-09 Ten Ghosts & 2026-10-09 `DIS 1.8` PR #11. |
-| **RP-14** | **Fail-Closed Rollback** | Revert digest in `norns-gitops`; keep `failedJobsHistoryLimit >= 3`. | 2026-09-17 CronJob corpse deletion fix. |
+| **RP-14** | **Fail-Closed Rollback** | Revert digest in `platform-gitops`; keep `failedJobsHistoryLimit >= 3`. | 2026-09-17 CronJob corpse deletion fix. |
 | **RP-15** | **Strict SemVer Contract** | Breaking API, MCP tool, or CLI changes require a MAJOR version bump. | `buf breaking` / `oasdiff` / `cargo-semver-checks`. |
-| **RP-16** | **Immutable Audit Ledgers** | Sign provenance receipts; assert non-empty regex before hash comparison. | `RAV-2079` `"" == ""` bug & 1-of-8 Postgres dump fix. |
-| **RP-17** | **Separation of Blast Radii** | Gate identity/secret/RBAC plans behind **Action-Hash Elevation (Valkyrie MFAA)**. | Hardware FIDO2 signature bound to `sha256(tfplan.bin)`. |
-| **RP-18** | **Clean Worktree Custody** | Work in disposable `.bare` worktrees with fetch refspecs; never `git stash`. | 2026-08-31 `yager` rescue & 2026-09-11 81 dangling tips. |
+| **RP-16** | **Immutable Audit Ledgers** | Sign provenance receipts; assert non-empty regex before hash comparison. | the work item `"" == ""` bug & 1-of-8 Postgres dump fix. |
+| **RP-17** | **Separation of Blast Radii** | Gate identity/secret/RBAC plans behind **Action-Hash Elevation**. | Hardware FIDO2 signature bound to `sha256(tfplan.bin)`. |
+| **RP-18** | **Clean Worktree Custody** | Work in disposable `.bare` worktrees with fetch refspecs; never `git stash`. | 2026-08-31 `fleet-cli` rescue & 2026-09-11 81 dangling tips. |
 
 <!-- RUBRIC_CHECK: Chapter 3 conforms to RROM specification. -->

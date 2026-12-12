@@ -1,22 +1,22 @@
 # Chapter 2: The Core Axiom: Builds Are the Unit; Releases Are Names
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## Three Corpses on the Workbench
 
-On 2026-08-13, the `doom` CLI on the primary workstation refused to honor a newly shipped flag, yet running `doom --version` printed the exact latest release version (`0.4.0`). Every unit test in the repository passed, the Homebrew tap (`nate/tools`) held the freshly bottled formula, and `brew info doom` reported the current version installed and linked at `/opt/homebrew/bin/doom`. An agent checking `doom --version` declared the workstation up to date and blamed the command syntax.
+On 2026-08-13, the `doom` CLI on the primary workstation refused to honor a newly shipped flag, yet running `doom --version` printed the exact latest release version (`0.4.0`). Every unit test in the repository passed, the Homebrew tap (`homebrew-tap`) held the freshly bottled formula, and `brew info doom` reported the current version installed and linked at `/opt/homebrew/bin/doom`. An agent checking `doom --version` declared the workstation up to date and blamed the command syntax.
 
 Ten seconds with `which -a doom` and `ls -la` exposed the corpse. Earlier that week, someone had run `doom update`, which under the v1 self-updater invoked `uv tool install --force --editable`. That command dropped a wrapper shim at `~/.local/bin/doom` - sitting at `PATH` index 5, four slots ahead of `/opt/homebrew/bin/doom` at `PATH` index 9 - and pointed the executable directly at a stale local git worktree whose `pyproject.toml` happened to carry the exact same `0.4.0` version string. The version string was a lie. Two completely different trees of Python bytecode were answering to the same name on the same machine.
 
 Look across the workbench prior to 2026-09-21 and that same pathology showed up in three different disguises:
 
 1. **The Rebuild-on-Release Corpse:** Repositories compiled a container on merge to `main` for testing, and then compiled a *second*, brand-new container from scratch when an operator pushed a `vX.Y.Z` tag. The bits running in production never matched the bits tested on `main`.
-2. **The Floating `:latest` Corpse:** Workloads like `freyr-api` deployed against mutable `:latest` tags without an `@sha256:` digest pin. Whenever a Kubernetes node on `Norns` (`urd`, `verdandi`, `skuld`) rescheduled a pod or restarted a container, `containerd` pulled whatever unverified build had most recently landed on `:latest`, auto-rolling production behind the operator's back.
+2. **The Floating `:latest` Corpse:** Workloads like `api-service-api` deployed against mutable `:latest` tags without an `@sha256:` digest pin. Whenever a Kubernetes node on `prod-cluster` (`prod-a`, `prod-b`, `prod-c`) rescheduled a pod or restarted a container, `containerd` pulled whatever unverified build had most recently landed on `:latest`, auto-rolling production behind the operator's back.
 3. **The Stale Binary / Same Version String Corpse:** Local CLI tools mutated their own install paths (`~/.local/bin` vs. `/opt/homebrew/bin`) or shared a static version string across dozens of commits, making `--version` useless as a proof of what code was actually executing.
 
 All three failures share a single root cause: treating a human-readable version name as if it were the physical artifact.
 
-On 2026-09-21, with **Vitki** as the reference implementation, we ratified **ADR-0007** across the Ravenhelm estate and killed all three corpses with one law.
+On 2026-09-21, with **the reference service** as the reference implementation, we ratified **ADR-0007** across the Ravenhelm estate and killed all three corpses with one law.
 
 ---
 
@@ -53,7 +53,7 @@ Under RROM, every change moves down a one-way ratchet from ingress build to name
 
 The Build is the only compilation event in the life of a software change (**RP-1: Build Once on Ingress**). It fires exclusively when a reviewed pull request merges into `main`.
 
-When a merge commit lands on `main`, Forgejo Actions triggers `.forgejo/workflows/build.yml`. The runner checks out the exact merge commit, executes the unit and integration test suites, compiles the application, packages the OCI container image, and pushes the layers to `Harbor` (routing directly through internal `harbor-nginx` on `Norns` so multi-hundred-megabyte layer uploads never touch Cloudflare tunnel body-size limits).
+When a merge commit lands on `main`, Forgejo Actions triggers `.forgejo/workflows/build.yml`. The runner checks out the exact merge commit, executes the unit and integration test suites, compiles the application, packages the OCI container image, and pushes the layers to `Harbor` (routing directly through internal `harbor-nginx` on `prod-cluster` so multi-hundred-megabyte layer uploads never touch Cloudflare tunnel body-size limits).
 
 Phase 1 stamps every artifact in `Harbor` with a three-part identity coordinate:
 
@@ -63,7 +63,7 @@ Phase 1 stamps every artifact in `Harbor` with a three-part identity coordinate:
 
 #### Immediate Staging Attachment (`:uat`)
 
-In the same `build.yml` step, the runner points the moving `:uat` stream tag at that exact manifest digest. In `Vitki` and every ADR-0007 service, the staging configuration (`chart/values-uat.yaml`) tracks `:uat`.
+In the same `build.yml` step, the runner points the moving `:uat` stream tag at that exact manifest digest. In `reference-service` and every ADR-0007 service, the staging configuration (`chart/values-uat.yaml`) tracks `:uat`.
 
 Staging never runs a "staging build." It runs `:b42`. When `:b42` survives synthetic load, migration validation, and soak testing in UAT, the exact bytes that will run in production have already proven themselves under live traffic.
 
@@ -84,14 +84,14 @@ scripts/release-pr.sh b42 v1.4.2
 
 #### The Parity Triangle and Metadata-Only Diffs
 
-In a `Vitki`-standard repository, a Release PR touches three metadata files and nothing else:
+In a `reference-service`-standard repository, a Release PR touches three metadata files and nothing else:
 
 1. `chart/Chart.yaml`: Sets `version: 1.4.2` and `appVersion: "1.4.2"`.
 2. `chart/values.yaml`: Pins the production workload to the proven build and digest:
 
    ```yaml
    image:
-     repository: harbor.ravenhelm.dev/platform/vitki
+     repository: harbor.ravenhelm.dev/platform/reference-service
      tag: "v1.4.2"
      digest: "sha256:7f9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a"
      build: "b42"
@@ -139,8 +139,8 @@ Once the Delivery Closer merges the Release PR and pushes the annotated tag `v1.
 
 1. It reads the manifest descriptor for `:b42` from the Harbor OCI Registry v2 API.
 2. It verifies that `:b42`'s digest matches the `sha256:...` string pinned in `chart/values.yaml`.
-3. It sends an HTTP `PUT /v2/platform/vitki/manifests/v1.4.2` with the existing manifest JSON, binding the name `v1.4.2` directly to `@sha256:7f9a...` in under 200 milliseconds.
-4. It packages `chart/` into an OCI Helm chart artifact and pushes `vitki-1.4.2.tgz` to Harbor.
+3. It sends an HTTP `PUT /v2/platform/reference-service/manifests/v1.4.2` with the existing manifest JSON, binding the name `v1.4.2` directly to `@sha256:7f9a...` in under 200 milliseconds.
+4. It packages `chart/` into an OCI Helm chart artifact and pushes `reference-service-1.4.2.tgz` to Harbor.
 
 Zero compilers ran. Zero container layers were unpacked or re-compressed. The name `v1.4.2` is now bolted to the exact bytes of `:b42`.
 
@@ -151,38 +151,38 @@ Zero compilers ran. Zero container layers were unpacked or re-compressed. The na
 Phase 3 reconciles the target environment to the named release (**RP-9: Declarative Convergence Authority**). Neither developer laptops nor CI runners ever run `kubectl apply` or `helm upgrade` against production.
 
 ```text
-[ norns-gitops Repo ] ────────► [ Argo CD Controller ] ────────► [ Norns K3s Pods ]
+[ platform-gitops Repo ] ────────► [ Argo CD Controller ] ────────► [ prod-cluster K3s Pods ]
   targetRevision: 1.4.2           Diffs desired state vs.          containerd pulls:
-  pins: @sha256:7f9a...           live K3s API on urd/verdandi     harbor.../vitki:v1.4.2@sha256:7f9a...
+  pins: @sha256:7f9a...           live K3s API on prod-a/prod-b     harbor.../reference-service:v1.4.2@sha256:7f9a...
 ```
 
-#### Pull-Based GitOps via `norns-gitops` and Argo CD
+#### Pull-Based GitOps via `platform-gitops` and Argo CD
 
-1. Once `release.yml` publishes the OCI chart and `:v1.4.2` tag to Harbor, the release rail updates the application manifest in `norns-gitops`:
+1. Once `release.yml` publishes the OCI chart and `:v1.4.2` tag to Harbor, the release rail updates the application manifest in `platform-gitops`:
 
    ```yaml
    apiVersion: argoproj.io/v1alpha1
    kind: Application
    metadata:
-     name: vitki
+     name: reference-service
      namespace: argocd
    spec:
      source:
        repoURL: 'harbor.ravenhelm.dev/platform/charts'
-       chart: vitki
+       chart: reference-service
        targetRevision: 1.4.2
        helm:
          valueFiles:
            - values.yaml
      destination:
        server: 'https://kubernetes.default.svc'
-       namespace: vitki
+       namespace: reference-service
    ```
 
-2. Inside the `Norns` 3-node HA K3s cluster (`urd`, `verdandi`, `skuld`), Argo CD detects the revision bump from `1.4.1` to `1.4.2`, pulls the signed OCI chart from Harbor, and renders the Deployment spec:
+2. Inside the `prod-cluster` 3-node HA K3s cluster (`prod-a`, `prod-b`, `prod-c`), Argo CD detects the revision bump from `1.4.1` to `1.4.2`, pulls the signed OCI chart from Harbor, and renders the Deployment spec:
 
    ```yaml
-   image: harbor.ravenhelm.dev/platform/vitki:v1.4.2@sha256:7f9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a
+   image: harbor.ravenhelm.dev/platform/reference-service:v1.4.2@sha256:7f9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a
    ```
 
 3. Kubelet instructs `containerd` to pull by the `@sha256:...` digest. Because the nodes already pulled and unpacked those exact layers during `:uat` verification, layer extraction is instantaneous.
@@ -195,7 +195,7 @@ Letting CI runners or engineer laptops push straight into a production cluster (
 1. **Ambient Admin Credentials in CI:** To push to a cluster, the runner needs a `KUBECONFIG` with write authority over production namespaces. If a malicious transitive dependency compromises a build runner, the attacker owns the cluster. Under pull-based GitOps, runners only write to git and Harbor; the cluster pulls outbound and exposes zero inbound deployment keys to CI.
 2. **Masked Exit Codes and Blind Timeouts:** Imperative scripts frequently pipe output through formatters (`helm upgrade ... | tail -5`) that swallow non-zero exit codes, or time out while pods crash-loop two minutes later.
 3. **Silent Drift After Manual Edits:** An imperative script only fires once. If someone runs a manual `kubectl edit` at 2:00 a.m. or a node reschedules a pod with stale unpinned state, a push pipeline never notices. Argo CD reconciles continuously against git and overwrites unauthorized mutations.
-4. **Race Conditions Under Fleet Concurrency:** When ten `Doom` slices merge PRs in the same hour, concurrent push scripts trample each other against the Kubernetes API. Serializing state transitions through `norns-gitops` commits enforces a strict, auditable total order.
+4. **Race Conditions Under Fleet Concurrency:** When ten `the runner` slices merge PRs in the same hour, concurrent push scripts trample each other against the Kubernetes API. Serializing state transitions through `platform-gitops` commits enforces a strict, auditable total order.
 
 ---
 
@@ -229,23 +229,23 @@ The container that soaked in staging for five days was `@sha256:AAA...`. The con
 
 1. **Staging Invalidation:** Every hour of UAT soak testing, synthetic load generation, and QA verification on `@sha256:AAA...` is thrown away the moment the tag pipeline compiles `@sha256:BBB...`.
 2. **Digest Amnesia:** When production crashes at $T_{\text{incident}}$, forensics cannot compare staging profiler traces against production core dumps because the binaries do not share symbol offsets or layer hashes.
-3. **The Rollback Illusion:** When the incident commander orders a rollback to `v0.9.8` (shipped six months ago) and clicks "Re-run" on the `v0.9.8` tag workflow, the runner tries to compile six-month-old source code against today's internet. One archived Debian mirror returning HTTP 404 or one yanked crate kills the rollback build. Under ADR-0007, rollback never touches a compiler: you revert the digest pointer in `norns-gitops` back to `@sha256:9a8b...`, Harbor serves the cached layers, and `Norns` converges in fifteen seconds.
+3. **The Rollback Illusion:** When the incident commander orders a rollback to `v0.9.8` (shipped six months ago) and clicks "Re-run" on the `v0.9.8` tag workflow, the runner tries to compile six-month-old source code against today's internet. One archived Debian mirror returning HTTP 404 or one yanked crate kills the rollback build. Under ADR-0007, rollback never touches a compiler: you revert the digest pointer in `platform-gitops` back to `@sha256:9a8b...`, Harbor serves the cached layers, and `prod-cluster` converges in fifteen seconds.
 4. **Expanded Secret Blast Radius:** A release pipeline that compiles code must hold private package tokens, build secrets, and source credentials. A release pipeline that only retags an existing Harbor manifest needs nothing more than a repository-scoped `pull`/`push` robot token.
 
 ---
 
-## Side-by-Side: Legacy Build-on-Tag vs. ADR-0007 (`Vitki` Standard)
+## Side-by-Side: Legacy Build-on-Tag vs. ADR-0007 (`reference-service` Standard)
 
-| Lifecycle Dimension | Legacy "Build on Tag" (v1 Corpse) | RROM Core Axiom (ADR-0007 / `Vitki`) |
+| Lifecycle Dimension | Legacy "Build on Tag" (v1 Corpse) | RROM Core Axiom (ADR-0007 / `reference-service`) |
 | :--- | :--- | :--- |
 | **Compilation Trigger** | Pushed git tag (`v*`) at release time ($T_1$). | Merge to `main` on ingress ($T_0$) via `.forgejo/workflows/build.yml`. |
 | **Artifact Identity** | Mutable tag (`:v1.0.0` or `:latest`) masking an unverified build. | Immutable triad: `:b<N>` (monotonic build), `:sha-<sha12>` (commit), `@sha256:...` (digest). |
-| **Workstation Binary Identity** | Static SemVer string (`0.4.0`); vulnerable to `~/.local/bin` PATH shims. | Build coordinate embedded (`0.4.0+b42.9f8a3c21e01b`); distributed via `nate/tools` tap `inreplace`. |
+| **Workstation Binary Identity** | Static SemVer string (`0.4.0`); vulnerable to `~/.local/bin` PATH shims. | Build coordinate embedded (`0.4.0+b42.9f8a3c21e01b`); distributed via `homebrew-tap` tap `inreplace`. |
 | **Release Execution** | Runs `docker build`, compilers, and bundlers from scratch. | Pure Registry v2 API manifest `PUT` (`harbor-artifact.sh retag`); zero compilation. |
 | **Source Parity Gate** | None; release branches frequently carry last-minute source edits. | Hard fail-closed gate (`check-release-source-parity.sh` & `check-release-tag.sh`). |
 | **Staging Fidelity** | Zero guarantee; production runs a different digest than staging. | 100% byte parity; `:uat` runs the exact `@sha256:...` digest promoted to production. |
-| **Deployment Mechanism** | Imperative push from CI (`helm upgrade`, `kubectl apply`, SSH). | Declarative pull via in-cluster Argo CD tracking `norns-gitops`. |
-| **Rollback Execution** | Re-runs tag build workflow (fails if upstream mirrors drifted). | Git revert of the digest pin in `norns-gitops`; restores service in seconds. |
+| **Deployment Mechanism** | Imperative push from CI (`helm upgrade`, `kubectl apply`, SSH). | Declarative pull via in-cluster Argo CD tracking `platform-gitops`. |
+| **Rollback Execution** | Re-runs tag build workflow (fails if upstream mirrors drifted). | Git revert of the digest pin in `platform-gitops`; restores service in seconds. |
 
 ---
 
@@ -253,7 +253,7 @@ The container that soaked in staging for five days was `@sha256:AAA...`. The con
 
 Once **builds are the unit and releases are names** becomes the physical law of the forge, release anxiety vanishes.
 
-Every merge to `main` produces a numbered, content-addressed unit (`:b<N>`). That unit immediately enters `:uat` and proves itself under live instrumentation. When you are ready to release, `scripts/release-pr.sh` binds a SemVer name to that proven digest, `check-release-source-parity.sh` guarantees zero source drift slipped in through the side door, and `harbor-artifact.sh` writes the tag pointer in 200 milliseconds. Whether the target is a `Norns` K3s pod on Rail A, a Homebrew CLI on Rail B, or a signed `Idunn` desktop bundle on Rail C, the rule never bends.
+Every merge to `main` produces a numbered, content-addressed unit (`:b<N>`). That unit immediately enters `:uat` and proves itself under live instrumentation. When you are ready to release, `scripts/release-pr.sh` binds a SemVer name to that proven digest, `check-release-source-parity.sh` guarantees zero source drift slipped in through the side door, and `harbor-artifact.sh` writes the tag pointer in 200 milliseconds. Whether the target is a `prod-cluster` K3s pod on Rail A, a Homebrew CLI on Rail B, or a signed `desktop-app` desktop bundle on Rail C, the rule never bends.
 
 Build the unit once on ingress. Name it when it is proven. Never compile on release.
 

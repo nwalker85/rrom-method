@@ -1,14 +1,14 @@
 # Chapter 13: Auditing, Provenance & Compliance: Cryptographic Custody and Provenance
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## The End of Attestation-by-Affidavit
 
-On September 25, 2026, an audit of `/opt/ravenhelm/backup.sh` on `hrafngud` opened a hole in seven months of green reports. Every night for seven months, that script had run `0` exit codes, shipped 11 GB of encrypted archives to the `Andvari` storage vault, and passed every 3-2-1 backup freshness check on the estate. The backup ran fine; seven months of green exit codes confirmed the backup ran fine while dumping one database out of eight. The script executed `pg_dump -U ravenhelm -d ravenmaskos` as a hardcoded string literal. As new services moved onto that shared Postgres instance over the spring and summer, nobody updated the hardcoded database name. Seven sibling databases sitting in the exact same cluster - including `outline` (the internal team wiki, 82 MB), `harbor` (the artifact registry metadata, 57 MB), and `keycloak_dev` (13 MB) - had **zero logical backups anywhere**. The script backed up the `docker-compose.yml` recipe and left the meal on the stove.
+On September 25, 2026, an audit of `/opt/ravenhelm/backup.sh` on `hub-host` opened a hole in seven months of green reports. Every night for seven months, that script had run `0` exit codes, shipped 11 GB of encrypted archives to the `nas-host` storage vault, and passed every 3-2-1 backup freshness check on the estate. The backup ran fine; seven months of green exit codes confirmed the backup ran fine while dumping one database out of eight. The script executed `pg_dump -U ravenhelm -d platform` as a hardcoded string literal. As new services moved onto that shared Postgres instance over the spring and summer, nobody updated the hardcoded database name. Seven sibling databases sitting in the exact same cluster - including `outline` (the internal team wiki, 82 MB), `harbor` (the artifact registry metadata, 57 MB), and `keycloak_dev` (13 MB) - had **zero logical backups anywhere**. The script backed up the `docker-compose.yml` recipe and left the meal on the stove.
 
-Four days later, on September 29, 2026 (`RAV-2086`), a sweep of the `Norns` cluster (`urd`, `verdandi`, `skuld`) uncovered a second silent corpse: the `bifrost-postgres-backup` CronJob (`15 */6 * * *`) had not produced a backup since September 11. On September 12, a job pod scheduled onto `verdandi` had completed its database dump container, and then its upload container (`minio/mc:latest`, pulled from Docker Hub instead of Harbor) entered `ImagePullBackOff`. Because the CronJob specified `concurrencyPolicy: Forbid` without setting `activeDeadlineSeconds`, that single wedged pod held the concurrency lock for **17 days**. Every six hours for 17 days, Kubernetes saw an active job, skipped the new run, and fired zero failure alerts because the job never transitioned to `Failed`.
+Four days later, on September 29, 2026, a sweep of the `prod-cluster` cluster (`prod-a`, `prod-b`, `prod-c`) uncovered a second silent corpse: the `postgres-backup` CronJob (`15 */6 * * *`) had not produced a backup since September 11. On September 12, a job pod scheduled onto `prod-b` had completed its database dump container, and then its upload container (`minio/mc:latest`, pulled from Docker Hub instead of Harbor) entered `ImagePullBackOff`. Because the CronJob specified `concurrencyPolicy: Forbid` without setting `activeDeadlineSeconds`, that single wedged pod held the concurrency lock for **17 days**. Every six hours for 17 days, Kubernetes saw an active job, skipped the new run, and fired zero failure alerts because the job never transitioned to `Failed`.
 
-That same afternoon (`RAV-2079`, September 29, 2026), we audited the registry-restore verification script meant to prove backup integrity. The script computed `RESTORED_SUM=$(sha256sum "$FILE" | awk '{print $1}')` and compared it against `BACKUP_SUM`. When executed on a macOS / BSD host where the binary is `shasum -a 256` rather than `sha256sum`, both commands failed silently inside the subshells and evaluated to empty strings. The shell evaluated `[ "" = "" ]`, returned exit code `0`, and printed:
+That same afternoon (the work item, September 29, 2026), we audited the registry-restore verification script meant to prove backup integrity. The script computed `RESTORED_SUM=$(sha256sum "$FILE" | awk '{print $1}')` and compared it against `BACKUP_SUM`. When executed on a macOS / BSD host where the binary is `shasum -a 256` rather than `sha256sum`, both commands failed silently inside the subshells and evaluated to empty strings. The shell evaluated `[ "" = "" ]`, returned exit code `0`, and printed:
 
 ```text
 matches backup ()
@@ -23,7 +23,7 @@ In conventional compliance regimes, audits are administrative theater: once a ye
 | **1. Author Identity** | Signed Git Commit | SSH / GPG commit signature bound to verified author identity. |
 | **2. Integration Provenance** | Trunk CI Build (`:b<N>`) | SLSA v1.0 provenance, monotonic `:b<N>`, non-empty 64-hex `@sha256` digest. |
 | **3. Supply Chain Inventory** | CycloneDX / SPDX SBOM | `in-toto` attestation signed with Cosign and attached via OCI 1.1 Referrers in Harbor. |
-| **4. Governance & Judgment** | **Týr** & **Vór** Ledgers | **Týr** records policy adjudication; **Vór** seals immutable, tamper-evident witness receipts. |
+| **4. Governance & Judgment** | **judgment-ledger** & **witness-ledger** Ledgers | **judgment-ledger** records policy adjudication; **witness-ledger** seals immutable, tamper-evident witness receipts. |
 | **5. Runtime & State Custody** | Verification Triangle + Restore Proof | Live pod `imageID` == Harbor tag digest == GitOps `values.yaml`; backups enumerated dynamically and read by `pg_restore`. |
 
 ---
@@ -34,7 +34,7 @@ Provenance over container binaries means nothing if the stateful datastores unde
 
 ### Law 1: Enumerate Live State Dynamically (Never Hardcode Inventory)
 
-A backup script that hardcodes `-d ravenmaskos` rots the moment a second database is created. Every state-custody job must discover the live inventory from the engine's catalog at runtime (`SELECT datname FROM pg_database`) and assert that the count of backed-up databases matches the live catalog count:
+A backup script that hardcodes `-d platform` rots the moment a second database is created. Every state-custody job must discover the live inventory from the engine's catalog at runtime (`SELECT datname FROM pg_database`) and assert that the count of backed-up databases matches the live catalog count:
 
 ```bash
 #!/usr/bin/env bash
@@ -57,7 +57,7 @@ for db in ${DATABASES}; do
   # Prove the archive is structurally readable end-to-end, not just non-zero bytes
   pg_restore -f /dev/null "${DUMP_FILE}"
 
-  # Portable SHA-256 with mandatory 64-hex non-empty guard (kills RAV-2079)
+  # Portable SHA-256 with mandatory 64-hex non-empty guard (kills the work item)
   DIGEST=$( (sha256sum "${DUMP_FILE}" 2>/dev/null || shasum -a 256 "${DUMP_FILE}") | awk '{print $1}' )
   if [[ ! "${DIGEST}" =~ ^[0-9a-f]{64}$ ]]; then
     echo "FATAL: Checksum computation failed for ${DUMP_FILE} (got '${DIGEST}')" >&2
@@ -71,13 +71,13 @@ Notice the `pg_restore -f /dev/null "${DUMP_FILE}"` line. Checking `[ -s "$DUMP_
 
 ### Law 2: Bound Every Scheduled Job (`activeDeadlineSeconds`) & Alert on Absence
 
-Under `concurrencyPolicy: Forbid`, a Kubernetes CronJob without `activeDeadlineSeconds` is a single-point deadlock: one hung `ImagePullBackOff` or stuck network socket freezes the schedule indefinitely while emitting zero failed pods. Every CronJob on `Norns` must declare:
+Under `concurrencyPolicy: Forbid`, a Kubernetes CronJob without `activeDeadlineSeconds` is a single-point deadlock: one hung `ImagePullBackOff` or stuck network socket freezes the schedule indefinitely while emitting zero failed pods. Every CronJob on `prod-cluster` must declare:
 1. **Mirrored Internal Images Only:** Pull helper containers (`postgres`, uploaders, verifiers) from `harbor.ravenhelm.dev` pinned by `@sha256:` digest, never `minio/mc:latest` from Docker Hub.
 2. **Hard Execution Ceiling:** Set `activeDeadlineSeconds` (for example, `1800` for a 30-minute window) and `backoffLimit: 2` so a wedged pod is terminated and transitions to `Failed`.
 3. **Retained Forensic History:** Set `failedJobsHistoryLimit: 3` (never `0`, which deleted crashed pods on 2026-09-16 before anyone could inspect their logs).
-4. **Dead-Man's-Switch Alerting:** Alert in Prometheus (`Heimdall`) on `time() - kube_cronjob_status_last_successful_time > 25200`, measuring *time since last verified success* rather than counting failed job objects.
+4. **Dead-Man's-Switch Alerting:** Alert in Prometheus (`observability-stack`) on `time() - kube_cronjob_status_last_successful_time > 25200`, measuring *time since last verified success* rather than counting failed job objects.
 
-### Law 3: Guard Every Equality Check Against the Empty Set (`RAV-2079`)
+### Law 3: Guard Every Equality Check Against the Empty Set
 
 Before any audit script runs `if [ "$A" = "$B" ]`, it must prove that `$A` and `$B` match the expected structural regex (`^[0-9a-f]{64}$` for SHA-256 digests). An equality check without a domain regex passes whenever both sides break in the same way.
 
@@ -97,7 +97,7 @@ An accurate Software Bill of Materials (SBOM) cannot be reconstructed after the 
             ▼                                                        ▼
   [ Syft SBOM Extraction ]                                 [ Container Image ]
    - CycloneDX 1.5 JSON                                    harbor.ravenhelm.dev/
-   - SPDX 2.3 JSON                                         platform/vitki:b42
+   - SPDX 2.3 JSON                                         platform/reference-service:b42
             │                                                        │
             ▼                                                        │
   [ In-toto Predicate Generation ]                                   │
@@ -112,7 +112,7 @@ An accurate Software Bill of Materials (SBOM) cannot be reconstructed after the 
             └─────────────────────────┬──────────────────────────────┘
                                       ▼
                         [ Harbor Registry v2 / OCI 1.1 ]
-                        ├── Manifest: vitki@sha256:7f9a...3c
+                        ├── Manifest: reference-service@sha256:7f9a...3c
                         ├── Tag: :b42
                         ├── Tag: :sha-9a8b7c6d5e4f
                         ├── OCI Referrer: sha256:7f9a...sbom (CycloneDX)
@@ -125,14 +125,14 @@ An accurate Software Bill of Materials (SBOM) cannot be reconstructed after the 
 ```yaml
       - name: Generate Machine-Readable SBOMs
         run: |
-          syft packages "harbor.ravenhelm.dev/platform/vitki:${{ steps.meta.outputs.build }}" \
+          syft packages "harbor.ravenhelm.dev/platform/reference-service:${{ steps.meta.outputs.build }}" \
             -o cyclonedx-json=cyclonedx-sbom.json
-          syft packages "harbor.ravenhelm.dev/platform/vitki:${{ steps.meta.outputs.build }}" \
+          syft packages "harbor.ravenhelm.dev/platform/reference-service:${{ steps.meta.outputs.build }}" \
             -o spdx-json=spdx-sbom.json
 
       - name: Generate Vulnerability Scan Predicate
         run: |
-          grype "harbor.ravenhelm.dev/platform/vitki:${{ steps.meta.outputs.build }}" \
+          grype "harbor.ravenhelm.dev/platform/reference-service:${{ steps.meta.outputs.build }}" \
             -o json > vulnerability-report.json
 
       - name: Cryptographically Sign Artifact and Attestations
@@ -146,7 +146,7 @@ An accurate Software Bill of Materials (SBOM) cannot be reconstructed after the 
             echo "FATAL: Refusing to sign malformed digest '${DIGEST}'" >&2
             exit 1
           fi
-          TARGET="harbor.ravenhelm.dev/platform/vitki@${DIGEST}"
+          TARGET="harbor.ravenhelm.dev/platform/reference-service@${DIGEST}"
 
           cosign sign --key env://COSIGN_KEY \
             -a "git.commit=${{ steps.meta.outputs.sha }}" \
@@ -169,15 +169,15 @@ Because Harbor stores these signatures and `in-toto` predicates as **OCI 1.1 Art
 
 ---
 
-## 3. Týr Judgment Records & Vór Witness Receipts
+## 3. judgment-ledger Judgment Records & witness-ledger Witness Receipts
 
 In an estate where autonomous agents compile code, open PRs, and execute release pipelines, git commits and container signatures prove *what* was built, but governance requires proving *who judged the gates and what evidence was presented*.
 
 In the Ravenhelm architecture, two dedicated governance planes close this loop:
-- **Týr (The Policy Judge - `tyr-as-judge-ratified.md`):** Týr evaluates release, elevation, and cutover gates against ratified policy rules. An agent worker never decides whether its own evidence satisfies a release gate; it submits its candidate artifact coordinates, test results, and parity checks to Týr. Týr renders a deterministic `ALLOW`, `DENY`, or `ESCALATE_TO_HUMAN` judgment record citing the exact policy rule and input hashes.
-- **Vór (The Witness Ledger):** Nothing escapes Vór. Every Týr judgment record, every **Valkyrie** Action-Hash Elevation signature from the human Gatekeeper, every Harbor promotion event, and every restore proof is written to Vór's append-only, hash-chained receipt store.
+- **judgment-ledger (The Policy Judge - `tyr-as-judge-ratified.md`):** judgment-ledger evaluates release, elevation, and cutover gates against ratified policy rules. An agent worker never decides whether its own evidence satisfies a release gate; it submits its candidate artifact coordinates, test results, and parity checks to judgment-ledger. judgment-ledger renders a deterministic `ALLOW`, `DENY`, or `ESCALATE_TO_HUMAN` judgment record citing the exact policy rule and input hashes.
+- **witness-ledger (The Witness Ledger):** Nothing escapes witness-ledger. Every judgment-ledger judgment record, every **elevation-broker** Action-Hash Elevation signature from the human Gatekeeper, every Harbor promotion event, and every restore proof is written to witness-ledger's append-only, hash-chained receipt store.
 
-A Vór release receipt binds the human approval, the policy judgment, and the physical artifact digest into one non-repudiable record:
+A witness-ledger release receipt binds the human approval, the policy judgment, and the physical artifact digest into one non-repudiable record:
 
 ```json
 {
@@ -192,7 +192,7 @@ A Vór release receipt binds the human approval, the policy judgment, and the ph
     "valkyrie_challenge_id": "valk_ch_8f91c0e271a"
   },
   "artifact_coordinates": {
-    "repository": "harbor.ravenhelm.dev/platform/vitki",
+    "repository": "harbor.ravenhelm.dev/platform/reference-service",
     "ingress_build": "b42",
     "release_tag": "v1.4.2",
     "git_commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
@@ -203,7 +203,7 @@ A Vór release receipt binds the human approval, the policy judgment, and the ph
 }
 ```
 
-When an auditor asks who authorized `vitki:v1.4.2` and whether source parity held at the moment of promotion, you do not search Slack history. You query Vór by `oci_digest`.
+When an auditor asks who authorized `reference-service:v1.4.2` and whether source parity held at the moment of promotion, you do not search Slack history. You query witness-ledger by `oci_digest`.
 
 ---
 
@@ -228,7 +228,7 @@ Never ask an engineer *"What version is running in production?"* Run the **Verif
 
 | Vertex | Plane of Observation | Source of Authority | Target Value |
 | :--- | :--- | :--- | :--- |
-| **Vertex A: Runtime Truth** | Live `Norns` Node | Container runtime via Kubernetes API (`status.containerStatuses[].imageID`) | The 64-hex SHA-256 digest executing inside kernel namespaces. |
+| **Vertex A: Runtime Truth** | Live `prod-cluster` Node | Container runtime via Kubernetes API (`status.containerStatuses[].imageID`) | The 64-hex SHA-256 digest executing inside kernel namespaces. |
 | **Vertex B: Registry Truth** | Harbor Storage Plane | Harbor Registry v2 API (`crane digest` or `harbor-artifact.sh resolve`) | The immutable storage digest bound to `:vX.Y.Z`. |
 | **Vertex C: GitOps Truth** | Version Control Ledger | Git tag ref (`refs/tags/vX.Y.Z:chart/values.yaml`) | The digest pinned in `values.yaml` and approved on the Release PR. |
 
@@ -252,11 +252,11 @@ Below is the production verification script. Unlike naive v1 scripts that compar
 set -euo pipefail
 
 NAMESPACE="${1:-platform}"
-DEPLOYMENT="${2:-vitki}"
+DEPLOYMENT="${2:-reference-service}"
 TAG="${3:-v1.4.2}"
 REPO_DIR="${4:-.}"
 REGISTRY_HOST="${REGISTRY_HOST:-harbor.ravenhelm.dev}"
-IMAGE_NAME="${IMAGE_NAME:-platform/vitki}"
+IMAGE_NAME="${IMAGE_NAME:-platform/reference-service}"
 COSIGN_PUB_KEY="${COSIGN_PUB_KEY:-cosign.pub}"
 
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
@@ -363,7 +363,7 @@ fi
 
 ## 6. Continuous Runtime Enforcement (Admission Control)
 
-Auditing catches drift after the fact; admission control blocks unpinned or unsigned images from scheduling onto `Norns` in the first place.
+Auditing catches drift after the fact; admission control blocks unpinned or unsigned images from scheduling onto `prod-cluster` in the first place.
 
 ```yaml
 apiVersion: kyverno.io/v1
@@ -422,8 +422,8 @@ spec:
 | :--- | :--- | :--- |
 | **SLSA Level 3 & Level 4** | Hermetic, isolated builds; non-falsifiable provenance; two-party review. | Single ingress build on `main`; `in-toto` attestation via Cosign; zero-rebuild release promotion. |
 | **EO 14028 & NIST SP 800-218** | Machine-readable SBOM; continuous vulnerability scanning; tamper-proof storage. | Syft CycloneDX 1.5 & SPDX 2.3; Grype scan predicate; OCI 1.1 Referrers in Harbor. |
-| **SOC 2 Type II (CC 6.8, 7.1, 8.1)** | Prevent unauthorized execution; segregate change authority; maintain forensic audit trail. | Kyverno `@sha256` gate; **Týr** judgments + **Vór** receipts + **Valkyrie** Action-Hash Elevation; dynamic restore proofs. |
+| **SOC 2 Type II (CC 6.8, 7.1, 8.1)** | Prevent unauthorized execution; segregate change authority; maintain forensic audit trail. | Kyverno `@sha256` gate; **judgment-ledger** judgments + **witness-ledger** receipts + **elevation-broker** Action-Hash Elevation; dynamic restore proofs. |
 
-When an auditor asks for proof of custody, the RROM operator does not hand over a spreadsheet of promises. The operator runs `scripts/audit-live-cluster.sh`, pulls the **Vór** receipt chain and the `pg_restore` verification log, and proves that every running container and every backed-up database on the estate matches the ledger down to the byte.
+When an auditor asks for proof of custody, the RROM operator does not hand over a spreadsheet of promises. The operator runs `scripts/audit-live-cluster.sh`, pulls the **witness-ledger** receipt chain and the `pg_restore` verification log, and proves that every running container and every backed-up database on the estate matches the ledger down to the byte.
 
 <!-- RUBRIC_CHECK: Chapter 13 conforms to RROM specification. -->

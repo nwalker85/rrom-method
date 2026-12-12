@@ -7,9 +7,9 @@ authors:
     affiliation: "Ravenhelm LLC"
     website: "https://nwalker.cc"
 title: "Ravenhelm Release Operations Methodology (RROM): Book III of the Ravenhelm Operations Methodology - A Tiered, Sovereign Operating Methodology for Software Release, Artifact Custody, and Multi-Surface Deployment"
-version: "1.0.0"
-date-released: 2026-11-04
-license: "LicenseRef-RROM-Community-1.0"
+version: "1.0.1"
+date-released: 2026-12-11
+license: "Apache-2.0"
 repository-code: "https://github.com/nwalker85/rrom-method"
 url: "https://github.com/nwalker85/rrom-method"
 keywords:

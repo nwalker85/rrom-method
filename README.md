@@ -3,7 +3,7 @@
 > **Book III of the Ravenhelm Operations Methodology.** A tiered operating methodology for software release: build once, promote immutable digests, and prove the running system instead of trusting a green pipeline. Eighteen numbered principles, three physical rails, one custody model.
 
 Authored by **[Nathan Walker](https://nwalker.cc)** · Published by **[Ravenhelm LLC](https://ravenhelm.co)**  
-Current Release: **v1.0.0** · [PDF (Dark)](RROM-v1.0.0-dark.pdf) · [PDF (Print)](RROM-v1.0.0.pdf) · [Changelog](CHANGELOG.md) · [Start Reading ->](docs/chapters/01-what-this-is.md)
+Current Release: **v1.0.1** · [PDF (Dark)](RROM-v1.0.1-dark.pdf) · [PDF (Print)](RROM-v1.0.1.pdf) · [Changelog](CHANGELOG.md) · [Start Reading ->](docs/chapters/01-what-this-is.md)
 
 Every principle in this book is tied to a named failure in a running estate. The workflows, manifests, digests, and postmortems appear in the chapters themselves.
 
@@ -107,5 +107,5 @@ Contact **[nate@ravenhelm.co](mailto:nate@ravenhelm.co)** · [ravenhelm.co](http
 
 - **Author:** [Nathan Walker](https://nwalker.cc)
 - **Publisher:** [Ravenhelm LLC](https://ravenhelm.co)
-- **License:** RROM Community License 1.0. RROM is free to read, copy verbatim, and implement internally. Commercial redistribution, publication of derivative works, third-party RROM services, training, and certification are reserved by Ravenhelm LLC. See [LICENSE](LICENSE) for the operative terms.
+- **License:** Apache License 2.0. RROM may be read, copied, modified, and redistributed, including commercially, provided [LICENSE](LICENSE) and [NOTICE](NOTICE) are preserved. Certification and training programs, and use of the Ravenhelm names and marks, are governed separately by [TRADEMARK.md](TRADEMARK.md).
 - **Commercial licensing & implementation:** [nate@ravenhelm.co](mailto:nate@ravenhelm.co)

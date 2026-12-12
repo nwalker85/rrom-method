@@ -1,6 +1,6 @@
 # Chapter 7: Workflow Canon & Validation Gate: The Release State Machine
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## The Ten Ghosts and the Fiction Release
 
@@ -10,14 +10,14 @@ On September 9, 2026, an audit across the estate turned up ten separate features
 2. `serve_slice()` and `SliceWire`: tested in isolation, called nowhere.
 3. `doom turn-judge --deliver`: shipped in PR #107 with green CI, never wired into the supervisor hook that actually fired on turn completion.
 4. `vodozemac-bridge`: compiled cleanly as a standalone Rust binary for Matrix E2EE and wired into nothing.
-5. `doomstadt` PR #111: merged to `main`, packaged into a Homebrew formula whose install stanza omitted the new module entirely.
+5. `demo-app` PR #111: merged to `main`, packaged into a Homebrew formula whose install stanza omitted the new module entirely.
 6. `ensure_receiver()` in PR #111: wired inside `cmd_launch()`, while real operators launched slices via `doom new --launch`, which called `slicelib.launch()` directly and bypassed `cmd_launch()` every single time.
 
 Every one had green tests. None of them ran. Unit tests ask *"is this function correct when my test harness calls it?"* Nothing in the pipeline asked *"is this code reachable from the entry point real callers use?"*
 
 One month later, on October 9, 2026, `domainintelligenceschema` PR #11 merged and published a live `v1.8.0` specification site and `CHANGELOG.md`. The release notes proudly advertised seven new schema constructs: `dis:Observation`, `epistemicConfidence`, `CapabilityLease`, `MandateToken`, `decayHalfLifeSeconds`, `DisagreementMatrix`, and `consensusThreshold`. CI was bright green with 196 passing assertions. Then we ran `grep` across `vocabulary/`, `shapes/`, `cue/`, and `tests/` for those seven identifiers. It returned **zero hits** for every single one of them. The worker slice had written the `v1.8.0` changelog and marketing site from a draft vision document while the 196 passing tests only tested the old DIS 1.7 vocabulary. We had tagged and published a work of fiction.
 
-And when operators tried to verify live deployments by opening browser dashboards (`the-work`, `Vitki`, `Yager`), they hit a third trap: frontend UIs designed with graceful degradation silently caught HTTP 500s or missing backend routes and fell back to hardcoded mock data. The screen rendered green status cards while the underlying daemon was dead.
+And when operators tried to verify live deployments by opening browser dashboards (`the-work`, `reference-service`, `fleet-cli`), they hit a third trap: frontend UIs designed with graceful degradation silently caught HTTP 500s or missing backend routes and fell back to hardcoded mock data. The screen rendered green status cards while the underlying daemon was dead.
 
 Conventional pipelines collapse integration, compilation, naming, and verification into an ambient blur where "CI passed" and "PR merged" are treated as proof of delivery. The Ravenhelm Release Operations Methodology (RROM) replaces that optimism with the **Release State Machine** and a four-lock **Validation Gate**.
 
@@ -42,7 +42,7 @@ Where:
 | **2. CANDIDATE** | Declarative sync to Staging/UAT | Auto-rollout to UAT; caller-entry-point reachability checks and daemon probes execute over the network. |
 | **3. PINNED** | Custodian runs `release-pr.sh` | Pins chart and changelog; `check-release-source-parity.sh` and artifact-grep verify zero drift and zero fiction. |
 | **4. PROMOTED** | Closer merges PR & pushes tag | `check-release-tag.sh` verifies 3-way alignment; Registry v2 API retags digest to `:vX.Y.Z`. |
-| **5. CONVERGED** | Argo CD reconciles `norns-gitops` | Pinned digest deployed to `Norns` pods; live daemon socket probe confirms running build and commit SHA. |
+| **5. CONVERGED** | Argo CD reconciles `platform-gitops` | Pinned digest deployed to `prod-cluster` pods; live daemon socket probe confirms running build and commit SHA. |
 
 ### The Fail-Closed Transition Invariant
 
@@ -50,7 +50,7 @@ Every state transition $\delta(s_i, e_j)$ is guarded by a Boolean validation pre
 
 $$\delta(s_i, e_j) = \begin{cases} s_{i+1} & \text{if } P_k = \text{true} \\ \bot & \text{if } P_k = \text{false} \end{cases}$$
 
-If any predicate evaluates to `false`, the machine halts in $\bot$. Forward execution stops cold. No tags are pushed, no manifests are retagged in Harbor, and `norns-gitops` is never bumped.
+If any predicate evaluates to `false`, the machine halts in $\bot$. Forward execution stops cold. No tags are pushed, no manifests are retagged in Harbor, and `platform-gitops` is never bumped.
 
 ---
 
@@ -72,7 +72,7 @@ ARG BUILD_ID
 ARG COMMIT_SHA
 ARG BUILD_TIMESTAMP
 
-LABEL org.opencontainers.image.source="https://git.ravenhelm.dev/platform/ravenmaskos-ccc-web" \
+LABEL org.opencontainers.image.source="https://git.ravenhelm.dev/platform/platform-ccc-web" \
       org.opencontainers.image.revision="${COMMIT_SHA}" \
       org.opencontainers.image.created="${BUILD_TIMESTAMP}" \
       net.ravenmask.build="${BUILD_ID}" \
@@ -111,19 +111,19 @@ $ ./scripts/build-container.sh --build-id b42 --revision $(git rev-parse HEAD)
  => exporting to image                                                                  7.4s
  => => exporting layers                                                                 7.2s
  => => writing image sha256:3a89e1b2c45d6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a  0.1s
- => => naming to harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:b42                  0.0s
- => => naming to harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:sha-9f8a3c21e01b     0.0s
- => => naming to harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:uat                  0.0s
+ => => naming to harbor.ravenhelm.dev/platform/platform-ccc-web:b42                  0.0s
+ => => naming to harbor.ravenhelm.dev/platform/platform-ccc-web:sha-9f8a3c21e01b     0.0s
+ => => naming to harbor.ravenhelm.dev/platform/platform-ccc-web:uat                  0.0s
 
-$ docker push harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:b42
-The push refers to repository [harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web]
+$ docker push harbor.ravenhelm.dev/platform/platform-ccc-web:b42
+The push refers to repository [harbor.ravenhelm.dev/platform/platform-ccc-web]
 3a89e1b2c45d: Pushed
 b42: digest: sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e size: 2412
 
-$ docker push harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:sha-9f8a3c21e01b
+$ docker push harbor.ravenhelm.dev/platform/platform-ccc-web:sha-9f8a3c21e01b
 sha-9f8a3c21e01b: digest: sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e size: 2412
 
-$ docker push harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:uat
+$ docker push harbor.ravenhelm.dev/platform/platform-ccc-web:uat
 uat: digest: sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e size: 2412
 
 $ echo $?
@@ -136,7 +136,7 @@ $ echo $?
 
 ### Operational Definition
 
-State 2 is where the Ten Ghosts of 2026-09-09 get caught before they can become a release. The artifact tagged `:uat` (`sha256:c9e54a32...`) is automatically deployed into the UAT namespace on `Norns` (**RP-3: Promotion by Reference**).
+State 2 is where the Ten Ghosts of 2026-09-09 get caught before they can become a release. The artifact tagged `:uat` (`sha256:c9e54a32...`) is automatically deployed into the UAT namespace on `prod-cluster` (**RP-3: Promotion by Reference**).
 
 ### Caller-Entry-Point Reachability & Direct Daemon Probes
 
@@ -253,7 +253,7 @@ If a worker lane hallucinates `dis:Observation` or `MandateToken` into the relea
 
 ```bash
 $ HU="robot$release" HP="secr3t" ./scripts/release-pr.sh b42 v1.4.2
-resolving digest for b42 in harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web...
+resolving digest for b42 in harbor.ravenhelm.dev/platform/platform-ccc-web...
 resolved: sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
 tags on digest: b42 sha-9f8a3c21e01b uat
 resolved build commit: 9f8a3c21e01b38f87029c2ea55bd51ef350c33a2
@@ -273,7 +273,7 @@ $ git commit -am "chore(release): pin v1.4.2 (build b42)"
 
 $ git push origin release/v1.4.2
 Total 0 (delta 0), reused 0 (delta 0), pack-reused 0
-To https://git.ravenhelm.dev/platform/ravenmaskos-ccc-web.git
+To https://git.ravenhelm.dev/platform/platform-ccc-web.git
  * [new branch]      release/v1.4.2 -> release/v1.4.2
 
 $ echo $?
@@ -331,13 +331,13 @@ Once `check-release-tag.sh` passes, Harbor binds `:v1.4.2` directly to `sha256:c
 2. **Harbor Artifact Tag API:** Calls Harbor's API to attach the tag:
 
    ```http
-   POST /api/v2.0/projects/platform/repositories/ravenmaskos-ccc-web/artifacts/sha256:c9e54a32.../tags
+   POST /api/v2.0/projects/platform/repositories/platform-ccc-web/artifacts/sha256:c9e54a32.../tags
    Content-Type: application/json
 
    {"name": "v1.4.2"}
    ```
 
-3. **OCI Distribution Fallback:** If needed, GETs the raw manifest JSON for `sha256:c9e54a32...` and PUTs it to `/v2/platform/ravenmaskos-ccc-web/manifests/v1.4.2` with `Content-Type: application/vnd.oci.image.manifest.v1+json`.
+3. **OCI Distribution Fallback:** If needed, GETs the raw manifest JSON for `sha256:c9e54a32...` and PUTs it to `/v2/platform/platform-ccc-web/manifests/v1.4.2` with `Content-Type: application/vnd.oci.image.manifest.v1+json`.
 4. **Follow-Up Read Proof:** Queries the digest of `:v1.4.2` from Harbor and verifies it equals `sha256:c9e54a32...` before exiting.
 
 ### Exact CLI Execution Transcript: Tagging and Retagging
@@ -355,7 +355,7 @@ Fast-forward
 # Delivery Closer creates the annotated release tag
 $ git tag -a v1.4.2 4b1c2d3e4f5a -m "Release v1.4.2 = build b42"
 $ git push origin v1.4.2
-To https://git.ravenhelm.dev/platform/ravenmaskos-ccc-web.git
+To https://git.ravenhelm.dev/platform/platform-ccc-web.git
  * [new tag]         v1.4.2 -> v1.4.2
 
 # Release CI workflow triggers on tag push:
@@ -395,19 +395,19 @@ The pipeline aborts before touching Harbor.
 
 ### Operational Definition
 
-State 5 is the terminal state of the release state machine. Under **RP-9 (Declarative Convergence Authority)**, the release workflow or Release Custodian opens the deployment bump in `norns-gitops`:
+State 5 is the terminal state of the release state machine. Under **RP-9 (Declarative Convergence Authority)**, the release workflow or Release Custodian opens the deployment bump in `platform-gitops`:
 
 ```yaml
-# apps/ravenmaskos-ccc-web/values.yaml in norns-gitops
+# apps/platform-ccc-web/values.yaml in platform-gitops
 targetRevision: v1.4.2
 ```
 
-### Argo CD Reconciliation on `Norns`
+### Argo CD Reconciliation on `prod-cluster`
 
-Upon merge to `main` in `norns-gitops`:
-1. Argo CD diffs desired state (`v1.4.2` @ `sha256:c9e54a32...`) against the live `Norns` namespace.
-2. Argo CD initiates a rolling replacement across `urd`, `verdandi`, and `skuld`.
-3. `containerd` on each node pulls `harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web:v1.4.2@sha256:c9e54a32...`.
+Upon merge to `main` in `platform-gitops`:
+1. Argo CD diffs desired state (`v1.4.2` @ `sha256:c9e54a32...`) against the live `prod-cluster` namespace.
+2. Argo CD initiates a rolling replacement across `prod-a`, `prod-b`, and `prod-c`.
+3. `containerd` on each node pulls `harbor.ravenhelm.dev/platform/platform-ccc-web:v1.4.2@sha256:c9e54a32...`.
 4. Kubernetes verifies `readinessProbe` and `livenessProbe` before shifting Traefik ingress endpoints.
 
 ### Gate Lock D: Live Daemon Proof of Life (RP-13)
@@ -421,18 +421,18 @@ Under **RP-13 (Shell Success Is Not Proof)**, an Argo CD status of `Synced / Hea
 
 ```bash
 # Delivery Closer triggers Argo CD sync and waits for healthy rollout
-$ argocd app sync norns/ravenmaskos-ccc-web --prune
+$ argocd app sync prod/platform-ccc-web --prune
 TIMESTAMP                  GROUP        KIND   NAMESPACE                  NAME    STATUS   HEALTH        HOOK  MESSAGE
-2026-11-04T17:42:01-06:00   apps  Deployment       norns   ravenmaskos-ccc-web  OutOfSync  Healthy             deployment.apps/ravenmaskos-ccc-web configured
-2026-11-04T17:42:02-06:00   apps  Deployment       norns   ravenmaskos-ccc-web    Synced  Progressing         Waiting for rollout to finish: 1 out of 3 new replicas have been updated...
-2026-11-04T17:42:18-06:00   apps  Deployment       norns   ravenmaskos-ccc-web    Synced  Progressing         Waiting for rollout to finish: 2 out of 3 new replicas have been updated...
-2026-11-04T17:42:34-06:00   apps  Deployment       norns   ravenmaskos-ccc-web    Synced  Healthy             deployment.apps/ravenmaskos-ccc-web successfully rolled out
+2026-11-04T17:42:01-06:00   apps  Deployment       prod   platform-ccc-web  OutOfSync  Healthy             deployment.apps/platform-ccc-web configured
+2026-11-04T17:42:02-06:00   apps  Deployment       prod   platform-ccc-web    Synced  Progressing         Waiting for rollout to finish: 1 out of 3 new replicas have been updated...
+2026-11-04T17:42:18-06:00   apps  Deployment       prod   platform-ccc-web    Synced  Progressing         Waiting for rollout to finish: 2 out of 3 new replicas have been updated...
+2026-11-04T17:42:34-06:00   apps  Deployment       prod   platform-ccc-web    Synced  Healthy             deployment.apps/platform-ccc-web successfully rolled out
 
 # Verify running pod image IDs match the exact immutable digest
-$ kubectl get pods -n norns -l app.kubernetes.io/name=ravenmaskos-ccc-web -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[0].imageID}{"\n"}{end}'
-ravenmaskos-ccc-web-7b9f8d6c4-j2k9l harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
-ravenmaskos-ccc-web-7b9f8d6c4-m5n8p harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
-ravenmaskos-ccc-web-7b9f8d6c4-q1w2e harbor.ravenhelm.dev/platform/ravenmaskos-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+$ kubectl get pods -n prod -l app.kubernetes.io/name=platform-ccc-web -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.status.containerStatuses[0].imageID}{"\n"}{end}'
+platform-ccc-web-7b9f8d6c4-j2k9l harbor.ravenhelm.dev/platform/platform-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+platform-ccc-web-7b9f8d6c4-m5n8p harbor.ravenhelm.dev/platform/platform-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
+platform-ccc-web-7b9f8d6c4-q1w2e harbor.ravenhelm.dev/platform/platform-ccc-web@sha256:c9e54a32e18d7f6b9c8a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e
 
 # Execute live runtime health probe directly on production daemon socket
 $ curl -sS https://ccc.ravenhelm.dev/api/health | jq .
@@ -449,7 +449,7 @@ $ curl -sS https://ccc.ravenhelm.dev/api/health | jq .
     "redis": "connected",
     "nats": "connected"
   },
-  "cluster_node": "verdandi",
+  "cluster_node": "prod-b",
   "uptime_seconds": 42
 }
 
@@ -467,7 +467,7 @@ $ echo $?
 | **2. CANDIDATE** | Automated deploy to UAT | Caller-entry-point reachability proven; daemon `/api/health` returns 200 OK; migrations cleanly applied. | **3. PINNED** | UAT halted; build `:b<N>` rejected as unreachable or unhealthy; promotion blocked. | **Release Custodian** |
 | **3. PINNED** | Run `scripts/release-pr.sh b<N> vX.Y.Z` | `check-release-source-parity.sh` proves `diff == 0` on source; Artifact-Grep verifies all claimed changelog symbols exist. | **4. PROMOTED** | Release PR aborted; uncompiled source edits or fictional changelog claims rejected. | **Release Custodian** |
 | **4. PROMOTED** | Merge Release PR; push tag `vX.Y.Z` | `check-release-tag.sh` proves 3-way parity; Harbor retags manifest via Registry v2 API. | **5. CONVERGED** | Tag rejected; CI release workflow exits 1; zero registry retagging. | **Delivery Closer** |
-| **5. CONVERGED** | GitOps manifest bump in `norns-gitops` | Argo CD syncs `Norns` pods; live daemon socket probe confirms `vX.Y.Z`, `:b<N>`, and commit SHA. | **TERMINAL (`Done`)** | Instant GitOps pointer revert to preceding stable digest (**RP-14**). | **Delivery Closer** |
+| **5. CONVERGED** | GitOps manifest bump in `platform-gitops` | Argo CD syncs `prod-cluster` pods; live daemon socket probe confirms `vX.Y.Z`, `:b<N>`, and commit SHA. | **TERMINAL (`Done`)** | Instant GitOps pointer revert to preceding stable digest (**RP-14**). | **Delivery Closer** |
 
 ---
 
@@ -475,21 +475,21 @@ $ echo $?
 
 When a release fails Gate Lock D after State 5, nobody opens an editor to "fix forward" in a panic, and nobody runs a 20-minute tag rebuild (**RP-14: Fail-Closed Rollback**).
 
-Because every release in `norns-gitops` is a pointer to an immutable Harbor digest whose container layers are already cached on `urd`, `verdandi`, and `skuld`, rollback is a single git revert:
+Because every release in `platform-gitops` is a pointer to an immutable Harbor digest whose container layers are already cached on `prod-a`, `prod-b`, and `prod-c`, rollback is a single git revert:
 
 ```bash
 # Emergency rollback execution: revert GitOps pin to preceding stable release
-$ git -C /path/to/norns-gitops revert HEAD --no-edit
+$ git -C /path/to/platform-gitops revert HEAD --no-edit
 [main 8c2d1e0] Revert "chore: bump ccc-web to v1.4.2"
  1 file changed, 1 insertion(+), 1 deletion(-)
 
-$ git -C /path/to/norns-gitops push origin main
-To https://git.ravenhelm.dev/gitops/norns-gitops.git
+$ git -C /path/to/platform-gitops push origin main
+To https://git.ravenhelm.dev/gitops/platform-gitops.git
    1a2b3c4..8c2d1e0  main -> main
 
-$ argocd app sync norns/ravenmaskos-ccc-web --prune
+$ argocd app sync prod/platform-ccc-web --prune
 TIMESTAMP                  GROUP        KIND   NAMESPACE                  NAME    STATUS   HEALTH        HOOK  MESSAGE
-2026-11-04T17:58:12-06:00   apps  Deployment       norns   ravenmaskos-ccc-web    Synced  Healthy             deployment.apps/ravenmaskos-ccc-web reverted to v1.4.1
+2026-11-04T17:58:12-06:00   apps  Deployment       prod   platform-ccc-web    Synced  Healthy             deployment.apps/platform-ccc-web reverted to v1.4.1
 ```
 
 The cluster converges back to `v1.4.1` in under 30 seconds while build `b42` stays intact in Harbor for forensic triage.

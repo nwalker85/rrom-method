@@ -26,21 +26,21 @@ COPYRIGHT = "© 2026 Ravenhelm LLC. All rights reserved."
 
 CHAPTER_FILES = [
     ("01-what-this-is.md", "01", "What This Is and Who It's For", None, "Presence vs. Absence · Silent Pipeline Lies · Anatomy of a Release Outage · The Multi-Surface Contract"),
-    ("02-the-core-axiom.md", "02", "The Core Axiom: Builds Are the Unit; Releases Are Names", "diagram1-core-axiom", "ADR-0007 & Vitki Reference · Three Corpses on the Bench · Three Lifecycle Stages · Legacy vs. RROM"),
+    ("02-the-core-axiom.md", "02", "The Core Axiom: Builds Are the Unit; Releases Are Names", "diagram1-core-axiom", "ADR-0007 & Reference Implementation · Three Corpses on the Bench · Three Lifecycle Stages · Legacy vs. RROM"),
     ("03-numbered-principles.md", "03", "The Numbered Principles", None, "Citing the Principles · Category I: Artifact Custody · Category II: Multi-Surface Rails · Governance & Proof"),
     ("04-the-operator-roles.md", "04", "The Operator Roles", None, "Law of the Human Signer (dr-8) · Service Credentials · Author · Custodian · Closer · Gatekeeper"),
     ("05-the-artifact-surface.md", "05", "The Artifact Surface: Immutability and Registry Topology", None, "Harbor HTTP 200 Trap · Content-Addressable Storage · Triple-Tagging Ingress · Registry v2 Retagging"),
     ("06-the-three-physical-rails.md", "06", "The Three Physical Rails: GitOps, Tap, and OTA", "diagram2-three-rails", "Multi-Surface Delivery · Rail A: Server GitOps · Rail B: Workstation Tap · Rail C: Desktop OTA"),
     ("07-workflow-canon-and-validation-gate.md", "07", "Workflow Canon and the Source Parity Rule", "diagram3-parity-triangle", "Ten Ghosts & Fiction Release · Finite State Machine · Source Parity Rule · Verification Gates"),
     ("08-tiered-adoption-ladder.md", "08", "The Tiered Adoption Ladder", None, "Four Maturity Tiers · Tier 1: Artifact Discipline · Tier 2: Digest Locking · Tier 3: Declarative GitOps"),
-    ("09-cutovers-vs-deployments.md", "09", "Cutovers vs. Deployments: The Architectural Shift Doctrine", None, "Codifying ADR-011 · The Bifrost Incident · SQL Migration Tracking · Four Mandatory Pillars"),
+    ("09-cutovers-vs-deployments.md", "09", "Cutovers vs. Deployments: The Architectural Shift Doctrine", None, "Codifying ADR-011 · The Gateway Cutover Incident · SQL Migration Tracking · Four Mandatory Pillars"),
     ("10-hotfixes-emergencies-and-rollback.md", "10", "Hotfixes, Emergencies, and the Rollback Illusion", None, "Stale Inode Bind Mounts · Zero-Downtime Digest Rollback · Accelerated Hotfix · Root Cause Latch"),
-    ("11-security-blast-radius-and-elevation.md", "11", "Security, Blast Radius, and Elevation Gates", "diagram4-blast-radius", "Blast Radius Partitioning · Secret Sprawl Traps · Action-Hash Elevation (Valkyrie MFAA) · OpenBao"),
+    ("11-security-blast-radius-and-elevation.md", "11", "Security, Blast Radius, and Elevation Gates", "diagram4-blast-radius", "Blast Radius Partitioning · Secret Sprawl Traps · Action-Hash Elevation (Action-Hash Elevation) · OpenBao"),
     ("12-code-host-and-registry-integration.md", "12", "Code Host and Registry Integration", None, "Two Runner Pools & dbfs Logs · Ingress Build Workflow · Release Promotion Workflow · Runner Security"),
     ("13-auditing-provenance-and-compliance.md", "13", "Auditing, Provenance, and Continuous Verification", None, "Killing Backup Lies · SBOM & SLSA-3 Provenance · Verification Triangle · Live Cluster Audit"),
     ("14-the-assessment.md", "14", "The Release Operations Assessment", None, "Auditing Presence vs. Absence · 100-Point Scorecard · Score Bands · Commercial Advisory Model"),
     ("appendix-a-formula-inreplace-playbook.md", "A", "Formula Inreplace Playbook (Rail B)", None, "Workstation Package Taps · Sandbox Isolation Model · Rust/Cargo Formula Pattern · Go Linker Flag Pattern"),
-    ("appendix-b-vitki-reference-specification.md", "B", "Vitki Controller Reference Specification", None, "Canonical Reference Architecture · Vitki Directory Topology · Production Helm Chart · Helper Scripts"),
+    ("appendix-b-reference-specification.md", "B", "The Reference Pipeline Specification", None, "Canonical Reference Architecture · Directory Topology · Production Helm Chart · Helper Scripts"),
 ]
 
 def markdown_to_typst_via_pandoc(md_path, edition):
@@ -76,7 +76,13 @@ def markdown_to_typst_via_pandoc(md_path, edition):
         flags=re.S
     )
 
-    return typst_out
+    # compat_horizontalrule: pandoc emits #horizontalrule, removed in Typst 0.15
+    out = (typst_out if 'typst_out' in dir() else res.stdout)
+    out = out.replace("#horizontalrule", "#line(length: 100%)")
+    out = out.replace("../../diagrams/", "diagrams/")
+    # compat_sect: pandoc maps \cap to the old `sect` symbol; Typst 0.15 uses `inter`
+    out = re.sub(r"(?<=[\s(])sect(?=[\s)])", "inter", out)
+    return out
 
 def build_typst_document(edition):
     """Assembles the complete Typst source code for the requested edition."""
@@ -300,13 +306,14 @@ def build_typst_document(edition):
   #set par(justify: false, first-line-indent: 0em, leading: 0.9em)
   *Ravenhelm Release Operations Methodology (RROM)* \\
   Book III of *The Ravenhelm Operations Methodology* (*RLOM · RDOM · RROM*) \\
-  Version 1.0.0 (2026-11-04) \\
+  Version 1.0.1 (2026-12-11) \\
   Authored by {BYLINE}. \\
   {COPYRIGHT} \\
   Published by {IMPRINT}. \\
   \\
-  Distributed under the *RROM Community License 1.0*. \\
-  Free to read, implement, and distribute verbatim internally within any organization. \\
+  Distributed under the *Apache License, Version 2.0*. \
+  Free to read, implement, modify, and redistribute, including commercially, provided LICENSE and NOTICE are preserved. \
+  Certification and training programs, and use of the Ravenhelm marks, are governed separately by TRADEMARK.md. \
   Commercial training, certification, and derivative consulting products reserved by Ravenhelm LLC. \\
   \\
   Inquiries: nate\\@ravenhelm.co · ravenhelm.co \\
@@ -374,7 +381,7 @@ def build_typst_document(edition):
   *Release Operator:* Chapters 01, 02, 04, 06, 07, 10 (Day-to-day release execution, promotion, and forward hotfixes). \\
   *Artifact Custodian:* Chapters 02, 05, 06, 12, 13, Appendix A (OCI digest immutability, Harbor management, formula sandbox). \\
   *Platform Engineer:* Chapters 05, 06, 09, 11, 12, Appendix B (GitOps reconciliation, cutovers, automated controller architecture). \\
-  *Security & Compliance Auditor:* Chapters 04, 07, 11, 13, 14 (SLSA-3 provenance, Action-Hash Elevation / Valkyrie MFAA, non-repudiation).
+  *Security & Compliance Auditor:* Chapters 04, 07, 11, 13, 14 (SLSA-3 provenance, Action-Hash Elevation, non-repudiation).
   
   #v(0.12in)
   #text(font: "IBM Plex Mono", size: 7.8pt, weight: 600, fill: garnet, tracking: 0.12em)[BY NEED - CRISIS & ARCHITECTURE] \\
@@ -421,7 +428,7 @@ def build_typst_document(edition):
   #text(fill: ink)[RP-9] Declarative Convergence Authority: pull reconciliation via Argo CD \\
   #text(fill: ink)[RP-10] Merge-Then-Deploy: approval to merge is approval to ship to prod \\
   #text(fill: ink)[RP-11] Cutovers Require ADRs: architectural shifts require migration gates \\
-  #text(fill: ink)[RP-12] Zero Ambient CI Authority: least-privilege AppRoles & Valkyrie MFAA \\
+  #text(fill: ink)[RP-12] Zero Ambient CI Authority: least-privilege AppRoles & Action-Hash Elevation \\
   \\
   #text(weight: "bold", fill: garnet)[CATEGORY IV - VERIFICATION, ROLLBACK & CUSTODY HYGIENE] \\
   #text(fill: ink)[RP-13] Shell Success Is Not Proof: verify live reachability and caller parity \\
@@ -491,7 +498,7 @@ def build_typst_document(edition):
         elif num == "10":
             badge_text = "INCIDENT DISCIPLINE: FORWARD FIXES · ROLLBACK MECHANICS"
         elif num == "11":
-            badge_text = "SECURITY: VAULT ISOLATION · VALKYRIE ELEVATION GATE"
+            badge_text = "SECURITY: VAULT ISOLATION · ELEVATION GATE"
         elif num == "12":
             badge_text = "INTEGRATION: FORGEJO ACTIONS · HARBOR WEBHOOKS · ARGO CD"
         elif num == "13":
@@ -501,7 +508,7 @@ def build_typst_document(edition):
         elif num == "A":
             badge_text = "REFERENCE: RAIL B SANDBOXED FORMULA INREPLACE PLAYBOOK"
         elif num == "B":
-            badge_text = "SPECIFICATION: VITKI AUTOMATED RECONCILER CRD & CONTROLLER"
+            badge_text = "SPECIFICATION: AUTOMATED RECONCILER CRD & CONTROLLER"
 
         chapter_header = f"""
 #pagebreak()
@@ -546,11 +553,11 @@ def build_typst_document(edition):
   #set par(justify: false, first-line-indent: 0em, leading: 0.95em)
   Ravenhelm Release Operations Methodology (RROM) \\
   Book III of The Ravenhelm Operations Methodology (RLOM · RDOM · RROM) \\
-  Version 1.0.0 (2026-11-04) \\
+  Version 1.0.1 (2026-12-11) \\
   Authored by {BYLINE}. \\
   {COPYRIGHT} \\
   Published by {IMPRINT}. \\
-  Distributed under the RROM Community License 1.0. \\
+  Distributed under the Apache License, Version 2.0. See NOTICE and TRADEMARK.md. \\
   Set in Source Serif 4 and IBM Plex Mono. \\
   Typeset using Typst 0.15.1 on macOS. \\
   ravenhelm.co · nwalker.cc
@@ -569,9 +576,9 @@ def main():
             f.write(typ_content)
 
         if edition == "dark":
-            pdf_path = os.path.join(OUTDIR, "RROM-v1.0.0-dark.pdf")
+            pdf_path = os.path.join(OUTDIR, "RROM-v1.0.1-dark.pdf")
         else:
-            pdf_path = os.path.join(OUTDIR, "RROM-v1.0.0.pdf")
+            pdf_path = os.path.join(OUTDIR, "RROM-v1.0.1.pdf")
 
         cmd = [
             "typst", "compile",

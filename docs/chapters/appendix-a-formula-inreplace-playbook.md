@@ -1,18 +1,18 @@
 # Appendix A: Formula Inreplace Playbook
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## Preserving Source Parity in Workstation Package Taps
 
-When we ratified **ADR-0007 (Builds Are the Unit, Releases Are Names)** on September 21, 2026, the server side (Rail A) was clean: `Vitki` built once on merge to `main`, pushed `:b<N>` to Harbor, and promoted that exact `@sha256` digest to `:vX.Y.Z` without touching a compiler. Then we hit **Ullr / Yager** on Rail B (the private Homebrew tap `nate/homebrew-tools`).
+When we ratified **ADR-0007 (Builds Are the Unit, Releases Are Names)** on September 21, 2026, the server side (Rail A) was clean: `reference-service` built once on merge to `main`, pushed `:b<N>` to Harbor, and promoted that exact `@sha256` digest to `:vX.Y.Z` without touching a compiler. Then we hit **telemetry-cli / fleet-cli** on Rail B (the private Homebrew tap `homebrew-tap`).
 
-`Ullr` (`Yager`) is a dual-surface Rust repository: it ships both a cluster service and a local workstation CLI/TUI. In the naive v1 release workflow, preparing a release meant editing `Cargo.toml` and `Cargo.lock` to bump `version = "0.4.0"` to `version = "0.4.1"` on the release branch so `cargo install` inside Homebrew would report the right `--version` string. That single edit broke two laws at once:
+`telemetry-cli` (`fleet-cli`) is a dual-surface Rust repository: it ships both a cluster service and a local workstation CLI/TUI. In the naive v1 release workflow, preparing a release meant editing `Cargo.toml` and `Cargo.lock` to bump `version = "0.4.0"` to `version = "0.4.1"` on the release branch so `cargo install` inside Homebrew would report the right `--version` string. That single edit broke two laws at once:
 1. **It violated `scripts/check-release-source-parity.sh` (`RP-5`):** A release PR may modify only deployment metadata (`chart/**`, `CHANGELOG.md`, `docs/`). Touching `Cargo.toml` or `Cargo.lock` mutates build inputs after the `:b<N>` container was already compiled and tested in UAT.
 2. **It triggered the Recursive Release Loop (`RP-1`, `RP-2`):** Merging a `Cargo.toml` change to `main` triggered `build.yml` all over again, compiling a brand-new `:b<N+1>` container digest and desynchronizing the cluster pod from the release tag.
 
 On top of the `Cargo.toml` trap sat a second workstation failure mode from the bench: a self-updater (`doom update`) had written a binary shim into `~/.local/bin/doom` (PATH index 5), shadowing the Homebrew binary in `/opt/homebrew/bin/doom` (PATH index 9). The operator ran `brew upgrade`, saw green output, and kept executing stale pre-release code because `~/.local/bin` won the PATH race while printing `--version 0.4.0`.
 
-This playbook documents the **Sandboxed Formula Inreplace (`RP-7`)** pattern implemented for **Ullr / Yager** in `nate/homebrew-tools`. You leave `Cargo.toml`, `package.json`, and `pyproject.toml` pinned to `0.1.0-dev` (or the base trunk version) in git forever, preserving 100% source parity between `:b<N>` and `vX.Y.Z`. When `brew install` runs on the workstation, the formula dynamically rewrites the version string inside Homebrew's temporary build sandbox right before invoking the compiler.
+This playbook documents the **Sandboxed Formula Inreplace (`RP-7`)** pattern implemented for **telemetry-cli / fleet-cli** in `homebrew-tap`. You leave `Cargo.toml`, `package.json`, and `pyproject.toml` pinned to `0.1.0-dev` (or the base trunk version) in git forever, preserving 100% source parity between `:b<N>` and `vX.Y.Z`. When `brew install` runs on the workstation, the formula dynamically rewrites the version string inside Homebrew's temporary build sandbox right before invoking the compiler.
 
 ---
 
@@ -40,24 +40,24 @@ Every modern workstation package manager unpacks the release tarball into an iso
 
 ---
 
-## 2. Rust / Cargo Formula Pattern (The `Ullr` / `Yager` Reference)
+## 2. Rust / Cargo Formula Pattern (The `telemetry-cli` / `fleet-cli` Reference)
 
 Rust's `cargo install --locked` enforces cryptographic parity between `Cargo.toml` and `Cargo.lock`. If a formula rewrites `version` in `Cargo.toml` without updating the matching root package entry in `Cargo.lock`, Cargo aborts immediately because the workspace manifest and lockfile disagree.
 
-In the `Ullr` / `Yager` pattern, the formula rewrites **both** `Cargo.toml` and the root crate block in `Cargo.lock` inside `def install`:
+In the `telemetry-cli` / `fleet-cli` pattern, the formula rewrites **both** `Cargo.toml` and the root crate block in `Cargo.lock` inside `def install`:
 
 ```ruby
 # typed: false
 # frozen_string_literal: true
 
-# Reference Formula in nate/homebrew-tools: Formula/ullr.rb
-class Ullr < Formula
-  desc "Sovereign multi-surface telemetry and fleet execution CLI (Yager/Ullr)"
-  homepage "https://forgejo.ravenhelm.dev/nate/ullr"
-  url "https://forgejo.ravenhelm.dev/nate/ullr/archive/v1.4.2.tar.gz"
+# Reference Formula in nate/homebrew-tools: Formula/telemetry-cli.rb
+class TelemetryCli < Formula
+  desc "Sovereign multi-surface telemetry and fleet execution CLI (fleet-cli/telemetry-cli)"
+  homepage "https://forgejo.ravenhelm.dev/platform/telemetry-cli"
+  url "https://forgejo.ravenhelm.dev/platform/telemetry-cli/archive/v1.4.2.tar.gz"
   sha256 "7f9a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a"
   license "Proprietary"
-  head "https://forgejo.ravenhelm.dev/nate/ullr.git", branch: "main"
+  head "https://forgejo.ravenhelm.dev/platform/telemetry-cli.git", branch: "main"
 
   depends_on "rust" => :build
 
@@ -70,22 +70,22 @@ class Ullr < Formula
 
     # 2. Synchronize the root crate entry in Cargo.lock so --locked compilation succeeds.
     inreplace "Cargo.lock",
-              /name\s*=\s*"ullr"\nversion\s*=\s*"[^"]+"/,
-              "name = \"ullr\"\nversion = \"#{version}\""
+              /name\s*=\s*"telemetry-cli"\nversion\s*=\s*"[^"]+"/,
+              "name = \"telemetry-cli\"\nversion = \"#{version}\""
 
     # 3. Compile with std_cargo_args (--locked, --root #{prefix}, --path .)
     system "cargo", "install", *std_cargo_args(path: ".")
 
     # 4. Generate shell completions directly from the freshly built binary
-    generate_completions_from_executable(bin/"ullr", "completions")
+    generate_completions_from_executable(bin/"telemetry-cli", "completions")
   end
 
   test do
     # Prove the compiled binary reports the exact injected release version
-    assert_match "ullr #{version}", shell_output("#{bin}/ullr --version")
+    assert_match "telemetry-cli #{version}", shell_output("#{bin}/telemetry-cli --version")
 
     # Prove structured JSON version output parses cleanly
-    json_out = shell_output("#{bin}/ullr --version --json")
+    json_out = shell_output("#{bin}/telemetry-cli --version --json")
     assert_match "\"version\":\"#{version}\"", json_out.delete(" \n")
   end
 end
@@ -93,14 +93,14 @@ end
 
 ### Workstation Rollout & The `PATH` Shadow Check
 
-Updating the formula in `nate/homebrew-tools` and running `brew upgrade nate/tools/ullr` is not done until you verify that no stale shim in `~/.local/bin` or `~/.cargo/bin` shadows the Homebrew symlink:
+Updating the formula in `homebrew-tap` and running `brew upgrade nate/tools/telemetry-cli` is not done until you verify that no stale shim in `~/.local/bin` or `~/.cargo/bin` shadows the Homebrew symlink:
 
 ```bash
 #!/usr/bin/env bash
 # Workstation Post-Upgrade Verification Recipe (Rail B)
 set -euo pipefail
 
-TOOL="${1:-ullr}"
+TOOL="${1:-telemetry-cli}"
 EXPECTED_VER="${2:-1.4.2}"
 
 brew update
@@ -133,7 +133,7 @@ echo "VERIFIED: ${ACTIVE_BIN} -> ${REAL_BIN} (${REPORTED_VER})"
 
 ```nix
 {
-  description = "Ullr sovereign workstation package";
+  description = "telemetry-cli sovereign workstation package";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -147,12 +147,12 @@ echo "VERIFIED: ${ACTIVE_BIN} -> ${REAL_BIN} (${REPORTED_VER})"
         version = "1.4.2";
       in {
         packages.default = pkgs.rustPlatform.buildRustPackage {
-          pname = "ullr";
+          pname = "telemetry-cli";
           inherit version;
 
           src = pkgs.fetchFromGitHub {
             owner = "nwalker85";
-            repo = "ullr";
+            repo = "telemetry-cli";
             rev = "v${version}";
             sha256 = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
           };
@@ -168,7 +168,7 @@ echo "VERIFIED: ${ACTIVE_BIN} -> ${REAL_BIN} (${REPORTED_VER})"
 
           doCheck = true;
           checkPhase = ''
-            $out/bin/ullr --version | grep "${version}"
+            $out/bin/telemetry-cli --version | grep "${version}"
           '';
         };
       });
@@ -194,16 +194,16 @@ var (
 )
 ```
 
-### Production Homebrew Formula (`Formula/vitki-cli.rb`)
+### Production Homebrew Formula (`Formula/reference-service-cli.rb`)
 
 ```ruby
 # typed: false
 # frozen_string_literal: true
 
-class VitkiCli < Formula
-  desc "Operator CLI for the Vitki platform orchestrator"
-  homepage "https://forgejo.ravenhelm.dev/nate/vitki"
-  url "https://forgejo.ravenhelm.dev/nate/vitki/archive/v1.4.2.tar.gz"
+class ReferenceCli < Formula
+  desc "Operator CLI for the reference-service platform orchestrator"
+  homepage "https://forgejo.ravenhelm.dev/platform/reference-service"
+  url "https://forgejo.ravenhelm.dev/platform/reference-service/archive/v1.4.2.tar.gz"
   sha256 "4a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a"
   license "Proprietary"
 
@@ -215,18 +215,18 @@ class VitkiCli < Formula
 
     ldflags = %W[
       -s -w
-      -X github.com/nwalker85/vitki/internal/version.Version=v#{version}
-      -X github.com/nwalker85/vitki/internal/version.GitCommit=#{commit_sha}
-      -X github.com/nwalker85/vitki/internal/version.BuildDate=#{build_time}
-      -X github.com/nwalker85/vitki/internal/version.BuiltBy=homebrew
+      -X github.com/nwalker85/reference-service/internal/version.Version=v#{version}
+      -X github.com/nwalker85/reference-service/internal/version.GitCommit=#{commit_sha}
+      -X github.com/nwalker85/reference-service/internal/version.BuildDate=#{build_time}
+      -X github.com/nwalker85/reference-service/internal/version.BuiltBy=homebrew
     ]
 
-    system "go", "build", *std_go_args(ldflags: ldflags), "./cmd/vitki-cli"
+    system "go", "build", *std_go_args(ldflags: ldflags), "./cmd/reference-service-cli"
   end
 
   test do
-    version_output = shell_output("#{bin}/vitki-cli version")
-    assert_match "vitki-cli v#{version}", version_output
+    version_output = shell_output("#{bin}/reference-service-cli version")
+    assert_match "reference-service-cli v#{version}", version_output
     assert_match "commit: d4e5f6a1b2c3", version_output
   end
 end
@@ -246,8 +246,8 @@ require "language/node"
 
 class HeimdallCli < Formula
   desc "Cluster telemetry and distributed tracing operator CLI"
-  homepage "https://forgejo.ravenhelm.dev/nate/heimdall"
-  url "https://forgejo.ravenhelm.dev/nate/heimdall/archive/v3.0.4.tar.gz"
+  homepage "https://forgejo.ravenhelm.dev/nate/observability-stack"
+  url "https://forgejo.ravenhelm.dev/nate/observability-stack/archive/v3.0.4.tar.gz"
   sha256 "1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c"
   license "Proprietary"
 
@@ -260,8 +260,8 @@ class HeimdallCli < Formula
 
     if File.exist?("package-lock.json")
       inreplace "package-lock.json",
-                /"name"\s*:\s*"heimdall-cli",\s*"version"\s*:\s*"[^"]+"/,
-                "\"name\": \"heimdall-cli\",\n  \"version\": \"#{version}\""
+                /"name"\s*:\s*"observability-stack-cli",\s*"version"\s*:\s*"[^"]+"/,
+                "\"name\": \"observability-stack-cli\",\n  \"version\": \"#{version}\""
     end
 
     system "npm", "install", *Language::Node.local_npm_install_args
@@ -271,7 +271,7 @@ class HeimdallCli < Formula
   end
 
   test do
-    assert_match "heimdall v#{version}", shell_output("#{bin}/heimdall --version")
+    assert_match "observability-stack v#{version}", shell_output("#{bin}/observability-stack --version")
   end
 end
 ```
@@ -290,8 +290,8 @@ class SnotraAudit < Formula
   include Language::Python::Virtualenv
 
   desc "Advisory AI review gate and static audit CLI"
-  homepage "https://forgejo.ravenhelm.dev/nate/snotra"
-  url "https://forgejo.ravenhelm.dev/nate/snotra/archive/v1.8.0.tar.gz"
+  homepage "https://forgejo.ravenhelm.dev/nate/ci-bot"
+  url "https://forgejo.ravenhelm.dev/nate/ci-bot/archive/v1.8.0.tar.gz"
   sha256 "3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d"
   license "Proprietary"
 
@@ -302,8 +302,8 @@ class SnotraAudit < Formula
               /^version\s*=\s*"[^"]+"/,
               "version = \"#{version}\""
 
-    if File.exist?("src/snotra/__version__.py")
-      inreplace "src/snotra/__version__.py",
+    if File.exist?("src/ci-bot/__version__.py")
+      inreplace "src/ci-bot/__version__.py",
                 /^__version__\s*=\s*"[^"]+"/,
                 "__version__ = \"#{version}\""
     end
@@ -312,7 +312,7 @@ class SnotraAudit < Formula
   end
 
   test do
-    assert_match "snotra #{version}", shell_output("#{bin}/snotra --version")
+    assert_match "ci-bot #{version}", shell_output("#{bin}/ci-bot --version")
   end
 end
 ```
@@ -328,12 +328,12 @@ end
 | **3. Updating `Cargo.toml` Without `Cargo.lock`** | `cargo install --locked` aborts with a lockfile mismatch error. | `inreplace` both `Cargo.toml` and the root crate block in `Cargo.lock`. |
 | **4. Skipping `which -a` After `brew upgrade`** | Stale binary in `~/.local/bin` (PATH index 5) shadows `/opt/homebrew/bin` (index 9). | Assert `command -v <tool>` resolves to `/opt/homebrew/bin/<tool>` and matches `--version`. |
 
-### Gatekeeper Checklist for Tap PRs (`nate/homebrew-tools`)
+### Gatekeeper Checklist for Tap PRs (`homebrew-tap`)
 
 - [ ] **Zero Upstream Source Drift:** The application repository's release PR touched zero source or manifest files (`Cargo.toml`, `package.json`, `pyproject.toml`).
 - [ ] **Anchored Dual `inreplace`:** Both manifest and lockfile are rewritten inside `def install` using anchored regexes.
 - [ ] **64-Hex Tarball Checksum:** Formula `sha256` is a verified 64-character lowercase hex digest of the tagged archive.
-- [ ] **Dual-Rail Lockstep:** Formula `version` matches the exact `:vX.Y.Z` tag and `norns-gitops` chart version deployed on Rail A.
+- [ ] **Dual-Rail Lockstep:** Formula `version` matches the exact `:vX.Y.Z` tag and `platform-gitops` chart version deployed on Rail A.
 - [ ] **Workstation PATH Proof:** Post-upgrade check proves `/opt/homebrew/bin/<tool>` wins `command -v` and prints `vX.Y.Z`.
 
 <!-- RUBRIC_CHECK: Appendix A conforms to RROM specification. -->
