@@ -1,23 +1,23 @@
-# Appendix B: The Vitki Reference Specification
+# Appendix B: The Reference Pipeline Specification
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
-## The Canonical Reference Architecture (Ratified 2026-09-21, ADR-0007)
+## The Canonical Reference Architecture
 
-On September 21, 2026, we ratified **ADR-0007: Builds Are the Unit, Releases Are Names** across the Ravenhelm estate, using **Vitki** (`nate/vitki`) as the reference implementation.
+This appendix specifies a complete reference implementation of **ADR-0007: Builds Are the Unit; Releases Are Names**. The topology, chart, and helper scripts are deliberately generic: replace the service name, registry, and cluster names with your own and the pipeline works unchanged.
 
-Before September 21, 2026, `Vitki` carried the same v1 scars as every conventional container pipeline: pushing a `v*` tag kicked off a fresh container build, meaning the image deployed to `Norns` (`urd`, `verdandi`, `skuld`) never shared a SHA-256 digest with the image that had just finished soaking in UAT. Version bumps dirtied source files on release branches, triggering recursive CI runs on merge, and rolling back meant waiting on a runner to rebuild or re-push tags.
+A conventional container pipeline carries the same v1 scars this specification removes: pushing a `v*` tag kicked off a fresh container build, meaning the image deployed to `prod-cluster` (`prod-a`, `prod-b`, `prod-c`) never shared a SHA-256 digest with the image that had just finished soaking in UAT. Version bumps dirtied source files on release branches, triggering recursive CI runs on merge, and rolling back meant waiting on a runner to rebuild or re-push tags.
 
-We stripped the tag-time compiler out of `Vitki` and wired the release pipeline directly to the **Harbor** OCI Registry v2 API and `norns-gitops`. Every merge to `main` compiles the binary once, pushes `:b<N>`, `:sha-<commit12>`, and `:uat` through internal `harbor-nginx`, and records the immutable 64-character hex `@sha256` digest. When `:b<N>` is ready to become `v1.4.2`, `scripts/release-pr.sh` pins that digest in `chart/values.yaml`, `scripts/check-release-source-parity.sh` proves zero application source files moved, and `release.yml` retags the existing manifest in Harbor via HTTP `PUT` in under 500 milliseconds.
+The reference pipeline strips the tag-time compiler out of the service repository and wires release directly to the **Harbor** OCI Registry v2 API and `platform-gitops`. Every merge to `main` compiles the binary once, pushes `:b<N>`, `:sha-<commit12>`, and `:uat` through internal `harbor-nginx`, and records the immutable 64-character hex `@sha256` digest. When `:b<N>` is ready to become `v1.4.2`, `scripts/release-pr.sh` pins that digest in `chart/values.yaml`, `scripts/check-release-source-parity.sh` proves zero application source files moved, and `release.yml` retags the existing manifest in Harbor via HTTP `PUT` in under 500 milliseconds.
 
-This appendix contains the complete, copy-pasteable `Vitki` reference specification.
+What follows is the complete, copy-pasteable specification.
 
 ---
 
 ## 1. Directory Topology and Component Inventory
 
 ```text
-vitki/
+reference-service/
 ├── .forgejo/
 │   └── workflows/
 │       ├── build.yml                  <- Ingress CI: Compiles :b<N> and pushes to Harbor on merge
@@ -33,7 +33,7 @@ vitki/
 │       ├── service.yaml               <- ClusterIP and NodePort network routing
 │       └── serviceaccount.yaml        <- Least-privilege Kubernetes RBAC identity
 ├── cmd/
-│   └── vitki/
+│   └── reference-service/
 │       └── main.go                    <- Application entrypoint
 ├── internal/
 │   ├── api/                           <- HTTP/gRPC service handlers
@@ -56,7 +56,7 @@ vitki/
 ### Component Boundaries
 
 1. **Application Source (`cmd/`, `internal/`):** Pure Go service code. Frozen during release PRs; any diff here trips `check-release-source-parity.sh` and aborts the gate.
-2. **Helm Chart (`chart/`):** Renders Kubernetes manifests for `Norns`. `Chart.yaml` holds the SemVer name; `values.yaml` holds the `:b<N>` build ID and 64-hex `@sha256` digest.
+2. **Helm Chart (`chart/`):** Renders Kubernetes manifests for `prod-cluster`. `Chart.yaml` holds the SemVer name; `values.yaml` holds the `:b<N>` build ID and 64-hex `@sha256` digest.
 3. **Release Tooling (`scripts/`):** Four self-contained Bash scripts that prepare the release branch, guard source and tag parity, and retag manifests in Harbor via Registry v2 HTTP calls.
 4. **Architecture Decision Records (`docs/architecture/decisions/`):** In-repo law governing runtime (`0002`), packaging (`0003`), SemVer naming (`0004`), and the single-build doctrine (`0007`).
 
@@ -64,13 +64,13 @@ vitki/
 
 ## 2. Production Helm Chart Specification
 
-`chart/templates/deployment.yaml` renders the container image coordinate as `repository:tag@sha256:<digest>`. The human reads the tag; the `Norns` kubelet schedules the `@sha256` digest.
+`chart/templates/deployment.yaml` renders the container image coordinate as `repository:tag@sha256:<digest>`. The human reads the tag; the `prod-cluster` kubelet schedules the `@sha256` digest.
 
 ### `chart/Chart.yaml`
 
 ```yaml
 apiVersion: v2
-name: vitki
+name: reference-service
 description: Sovereign platform orchestrator and event switchboard
 type: application
 version: 1.4.2
@@ -79,9 +79,9 @@ keywords:
   - orchestrator
   - sovereign
   - rrom
-home: https://forgejo.ravenhelm.dev/nate/vitki
+home: https://forgejo.ravenhelm.dev/platform/reference-service
 sources:
-  - https://forgejo.ravenhelm.dev/nate/vitki.git
+  - https://forgejo.ravenhelm.dev/platform/reference-service.git
 maintainers:
   - name: Nathan Walker
     email: nate@ravenhelm.dev
@@ -90,13 +90,13 @@ maintainers:
 ### `chart/values.yaml` (Production Environment)
 
 ```yaml
-# Default production values for Vitki orchestrator on Norns (urd, verdandi, skuld).
+# Default production values for the reference service.
 # All production image references MUST pin a 64-char hex SHA-256 digest.
 
 replicaCount: 3
 
 image:
-  repository: harbor.ravenhelm.dev/platform/vitki
+  repository: harbor.ravenhelm.dev/platform/reference-service
   tag: v1.4.2
   digest: sha256:7f9a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a
   build: b42
@@ -106,11 +106,11 @@ imagePullSecrets:
   - name: harbor-pull-secret
 
 nameOverride: ""
-fullnameOverride: "vitki"
+fullnameOverride: "reference-service"
 
 serviceAccount:
   create: true
-  name: "vitki-sa"
+  name: "reference-service-sa"
 
 podSecurityContext:
   runAsNonRoot: true
@@ -132,7 +132,7 @@ service:
   metricsPort: 9090
 
 ingress:
-  enabled: false # Routed via Odin Traefik reverse proxy
+  enabled: false # Routed via ops-host Traefik reverse proxy
 
 resources:
   limits:
@@ -157,7 +157,7 @@ affinity:
               - key: app.kubernetes.io/name
                 operator: In
                 values:
-                  - vitki
+                  - reference-service
           topologyKey: kubernetes.io/hostname
 
 probes:
@@ -187,19 +187,19 @@ env:
 ### `chart/values-uat.yaml` (Staging / UAT Environment)
 
 ```yaml
-# Staging / UAT overrides for Vitki.
+# Staging / UAT overrides.
 # Tracks the moving :uat stream pushed by build.yml on main.
 
 replicaCount: 1
 
 image:
-  repository: harbor.ravenhelm.dev/platform/vitki
+  repository: harbor.ravenhelm.dev/platform/reference-service
   tag: uat
   digest: ""
   build: latest
   pullPolicy: Always
 
-fullnameOverride: "vitki-uat"
+fullnameOverride: "reference-service-uat"
 
 service:
   type: NodePort
@@ -229,13 +229,13 @@ env:
 replicaCount: 1
 
 image:
-  repository: k0s.local/platform/vitki
+  repository: k0s.local/platform/reference-service
   tag: local-dev
   digest: ""
   build: b0
   pullPolicy: Never
 
-fullnameOverride: "vitki-local"
+fullnameOverride: "reference-service-local"
 
 service:
   type: ClusterIP
@@ -258,11 +258,11 @@ env:
 ### `chart/templates/_helpers.tpl`
 
 ```yaml
-{{- define "vitki.name" -}}
+{{- define "reference-service.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{- define "vitki.fullname" -}}
+{{- define "reference-service.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -271,9 +271,9 @@ env:
 {{- end }}
 {{- end }}
 
-{{- define "vitki.labels" -}}
-helm.sh/chart: {{ include "vitki.name" . }}-{{ .Chart.Version | replace "+" "_" }}
-{{ include "vitki.selectorLabels" . }}
+{{- define "reference-service.labels" -}}
+helm.sh/chart: {{ include "reference-service.name" . }}-{{ .Chart.Version | replace "+" "_" }}
+{{ include "reference-service.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
@@ -281,8 +281,8 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 rrom.ravenhelm.dev/build-id: {{ .Values.image.build | quote }}
 {{- end }}
 
-{{- define "vitki.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "vitki.name" . }}
+{{- define "reference-service.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "reference-service.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 ```
@@ -293,9 +293,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "vitki.fullname" . }}
+  name: {{ include "reference-service.fullname" . }}
   labels:
-    {{- include "vitki.labels" . | nindent 4 }}
+    {{- include "reference-service.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
@@ -305,11 +305,11 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      {{- include "vitki.selectorLabels" . | nindent 6 }}
+      {{- include "reference-service.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "vitki.labels" . | nindent 8 }}
+        {{- include "reference-service.labels" . | nindent 8 }}
       annotations:
         rrom.ravenhelm.dev/build-id: {{ .Values.image.build | quote }}
         rrom.ravenhelm.dev/release-tag: {{ .Values.image.tag | quote }}
@@ -369,9 +369,9 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "vitki.fullname" . }}
+  name: {{ include "reference-service.fullname" . }}
   labels:
-    {{- include "vitki.labels" . | nindent 4 }}
+    {{- include "reference-service.labels" . | nindent 4 }}
 spec:
   type: {{ .Values.service.type }}
   ports:
@@ -387,7 +387,7 @@ spec:
       protocol: TCP
       name: metrics
   selector:
-    {{- include "vitki.selectorLabels" . | nindent 4 }}
+    {{- include "reference-service.selectorLabels" . | nindent 4 }}
 ```
 
 ---
@@ -445,7 +445,7 @@ SEMVER_BARE="${RELEASE_TAG#v}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
-echo "[*] Initializing Release Pinning for Vitki..."
+echo "[*] Initializing Release Pinning..."
 echo "    Target Build: ${BUILD_ID}"
 echo "    Release Tag:  ${RELEASE_TAG} (SemVer: ${SEMVER_BARE})"
 
@@ -512,8 +512,8 @@ echo "[+] Release branch prepared: ${BRANCH_NAME}"
 set -euo pipefail
 
 REGISTRY="${HARBOR_REGISTRY:-harbor-nginx.lan:8443}"
-REPOSITORY="${HARBOR_REPO:-platform/vitki}"
-ROBOT_USER="${HARBOR_ROBOT_USER:-robot\$norns-deploy}"
+REPOSITORY="${HARBOR_REPO:-platform/reference-service}"
+ROBOT_USER="${HARBOR_ROBOT_USER:-robot\$prod-deploy}"
 ROBOT_SECRET="${HARBOR_ROBOT_SECRET:-}"
 
 if [ -z "${ROBOT_SECRET}" ]; then
@@ -691,7 +691,7 @@ VALUES_BUILD=$(yq -r '.image.build' chart/values.yaml)
 CHART_APP_VER="v$(yq -r '.appVersion' chart/Chart.yaml)"
 CHART_VER="v$(yq -r '.version' chart/Chart.yaml)"
 
-echo "[*] Verifying Release Parity Triangle for Vitki..."
+echo "[*] Verifying the Release Parity Triangle..."
 echo "    Git Ref Tag:         ${GIT_TAG}"
 echo "    values.yaml Tag:     ${VALUES_TAG}"
 echo "    Chart.yaml appVer:   ${CHART_APP_VER}"
@@ -796,17 +796,17 @@ echo "${MODIFIED_FILES}" | sed 's/^/      ok /'
 
 ---
 
-## 4. Declarative GitOps Specifications (`nate/norns-gitops`)
+## 4. Declarative GitOps Specifications (`platform/gitops`)
 
-Application source code (`nate/vitki`) and cluster desired state (`nate/norns-gitops`) live in separate repositories. In-cluster Argo CD on `Norns` pulls from `norns-gitops` and reconciles the workloads.
+Application source code (`platform/reference-service`) and cluster desired state (`platform/gitops`) live in separate repositories. In-cluster Argo CD on `prod-cluster` pulls from `platform-gitops` and reconciles the workloads.
 
-### Production Application CR (`clusters/norns/applications/vitki.yaml`)
+### Production Application CR (`clusters/prod/applications/reference-service.yaml`)
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: vitki
+  name: reference-service
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -816,7 +816,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://forgejo.ravenhelm.dev/nate/vitki.git
+    repoURL: https://forgejo.ravenhelm.dev/platform/reference-service.git
     targetRevision: v1.4.2
     path: chart
     helm:
@@ -824,7 +824,7 @@ spec:
         - values.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: vitki
+    namespace: reference-service
   syncPolicy:
     automated:
       prune: true
@@ -840,13 +840,13 @@ spec:
         maxDuration: 3m
 ```
 
-### Staging Application CR (`clusters/norns/applications/vitki-uat.yaml`)
+### Staging Application CR (`clusters/prod/applications/reference-service-uat.yaml`)
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: vitki-uat
+  name: reference-service-uat
   namespace: argocd
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -856,7 +856,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://forgejo.ravenhelm.dev/nate/vitki.git
+    repoURL: https://forgejo.ravenhelm.dev/platform/reference-service.git
     targetRevision: main
     path: chart
     helm:
@@ -864,7 +864,7 @@ spec:
         - values-uat.yaml
   destination:
     server: https://kubernetes.default.svc
-    namespace: vitki-uat
+    namespace: reference-service-uat
   syncPolicy:
     automated:
       prune: true
@@ -894,7 +894,7 @@ on:
 
 jobs:
   build-and-push:
-    runs-on: [self-hosted, eikthyrnir]
+    runs-on: [self-hosted, build-host]
     timeout-minutes: 20
     steps:
       - name: Checkout Source
@@ -923,7 +923,7 @@ jobs:
       - name: Build and Push Image (Builds Are the Unit)
         run: |
           set -euo pipefail
-          REPO="harbor-nginx.lan:8443/platform/vitki"
+          REPO="harbor-nginx.lan:8443/platform/reference-service"
           BUILD_ID="${{ steps.build_id.outputs.id }}"
           COMMIT="${{ steps.build_id.outputs.commit }}"
 
@@ -949,7 +949,7 @@ on:
 
 jobs:
   verify-and-retag:
-    runs-on: [self-hosted, eikthyrnir]
+    runs-on: [self-hosted, build-host]
     timeout-minutes: 10
     steps:
       - name: Checkout Release Tag
@@ -982,11 +982,11 @@ jobs:
 
 ---
 
-## 6. How Vitki Proves RROM Principles
+## 6. How the Reference Implementation Proves RROM Principles
 
-1. **Builds Are the Unit; Releases Are Names (`ADR-0007` / `RP-1`, `RP-2`):** `build.yml` compiles once on merge to `main` and emits `harbor.ravenhelm.dev/platform/vitki:b42`. `release.yml` runs zero compilers and promotes `:b42` to `:v1.4.2` via a single Registry v2 `PUT`.
-2. **Tags for Humans, Digests for Runtime (`RP-4`):** `chart/templates/deployment.yaml` renders `image: ...:v1.4.2@sha256:7f9a...`. Even if a tag were mutated, the `Norns` kubelet pulls by immutable SHA-256 digest.
+1. **Builds Are the Unit; Releases Are Names (`ADR-0007` / `RP-1`, `RP-2`):** `build.yml` compiles once on merge to `main` and emits `harbor.ravenhelm.dev/platform/reference-service:b42`. `release.yml` runs zero compilers and promotes `:b42` to `:v1.4.2` via a single Registry v2 `PUT`.
+2. **Tags for Humans, Digests for Runtime (`RP-4`):** `chart/templates/deployment.yaml` renders `image: ...:v1.4.2@sha256:7f9a...`. Even if a tag were mutated, the `prod-cluster` kubelet pulls by immutable SHA-256 digest.
 3. **Parity Precedes Promotion (`RP-5`, `RP-6`):** `scripts/check-release-source-parity.sh` and `scripts/check-release-tag.sh` reject any release PR or tag that modifies source files or lets the Git tag, `Chart.yaml`, and `values.yaml` drift apart.
-4. **Falsifiable Digest Guards (`RAV-2079`):** Every script asserts `[[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]` before comparing strings, ensuring an empty response or missing CLI tool fails closed immediately.
+4. **Falsifiable Digest Guards:** Every script asserts `[[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]` before comparing strings, ensuring an empty response or missing CLI tool fails closed immediately.
 
 <!-- RUBRIC_CHECK: Appendix B conforms to RROM specification. -->

@@ -40,7 +40,7 @@
     <text x="18" y="80" class="subtitle">KEYCLOAK · OPENBAO · HARBOR RULES · OIDC</text>
     <text x="18" y="112" class="body-text">• Pull Request runs read-only `terraform plan`.</text>
     <text x="18" y="132" class="body-text">• `apply` on merge is an explicit ELEVATION event.</text>
-    <text x="18" y="152" class="body-text">• Gated by Valkyrie MFAA single-use approval.</text>
+    <text x="18" y="152" class="body-text">• Gated by Action-Hash Elevation single-use approval.</text>
     <text x="18" y="172" class="body-text">• Approval is cryptographically bound to sha256(plan).</text>
     <line x1="18" y1="192" x2="372" y2="192" stroke="#B0A898" stroke-width="1"/>
     <text x="18" y="215" class="code-text" style="fill: #A3222F;">Auth: OpenBao AppRole + Action-Hash Gate</text>

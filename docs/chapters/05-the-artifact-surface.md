@@ -1,10 +1,10 @@
 # Chapter 5: The Artifact Surface
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## The Harbor HTTP 200 Trap: Prove by Action, Never by Status Code
 
-Point `curl` at Harbor's token service endpoint (`/service/token?service=harbor-registry&scope=repository:platform/vitki:push,pull`) with an expired robot secret, a typo in the robot username, or a credential that has zero permissions on the `platform` project. Inspect the HTTP status code that comes back over the wire:
+Point `curl` at Harbor's token service endpoint (`/service/token?service=harbor-registry&scope=repository:platform/reference-service:push,pull`) with an expired robot secret, a typo in the robot username, or a credential that has zero permissions on the `platform` project. Inspect the HTTP status code that comes back over the wire:
 
 ```http
 HTTP/1.1 200 OK
@@ -35,9 +35,9 @@ Base64-decode the payload of that `200 OK` JWT and look at the claims inside:
 
 Under the Docker Registry v2 Token Authentication Specification, when a client presents invalid credentials or requests a scope it is not authorized to hold, the token server does not have to reject the request with `401`; it is permitted to issue an anonymous or zero-capability token with an empty `access` array (`"access": []`). The HTTP status code succeeded. The authorization was empty.
 
-That scar on the Ravenhelm workbench established a permanent diagnostic rule across the estate: **prove by action, never by status code.** Never certify a credential by hitting an auth or health endpoint and checking for `200 OK`. You prove a pull credential by executing a `HEAD` request against a real manifest (`/v2/platform/vitki/manifests/uat`) and asserting that a 64-character `Docker-Content-Digest` comes back. You prove a push credential by initiating a real blob upload session (`POST /v2/platform/vitki/blobs/uploads/`) or inspecting the decoded JWT `access` array to confirm `"actions": ["pull", "push"]` is actually populated.
+That scar on the Ravenhelm workbench established a permanent diagnostic rule across the estate: **prove by action, never by status code.** Never certify a credential by hitting an auth or health endpoint and checking for `200 OK`. You prove a pull credential by executing a `HEAD` request against a real manifest (`/v2/platform/reference-service/manifests/uat`) and asserting that a 64-character `Docker-Content-Digest` comes back. You prove a push credential by initiating a real blob upload session (`POST /v2/platform/reference-service/blobs/uploads/`) or inspecting the decoded JWT `access` array to confirm `"actions": ["pull", "push"]` is actually populated.
 
-A container registry is not a passive file dump; it is the cryptographic vault that holds every compiled unit (`:b<N>`), every OCI Helm chart, and every provenance signature in the estate. Grounded in **ADR-0007** (ratified 2026-09-21 on the **Vitki** reference architecture), this chapter lays down the physical mechanics of that surface: Content-Addressable Storage (CAS), the internal `harbor-nginx` ingress path, the Triple-Tagging ingress scheme, the raw Docker Registry HTTP API v2 retagging protocol, and `containerd` `ChainID` verification.
+A container registry is not a passive file dump; it is the cryptographic vault that holds every compiled unit (`:b<N>`), every OCI Helm chart, and every provenance signature in the estate. Grounded in **ADR-0007** (ratified 2026-09-21 on the **the reference service** reference architecture), this chapter lays down the physical mechanics of that surface: Content-Addressable Storage (CAS), the internal `harbor-nginx` ingress path, the Triple-Tagging ingress scheme, the raw Docker Registry HTTP API v2 retagging protocol, and `containerd` `ChainID` verification.
 
 ---
 
@@ -47,7 +47,7 @@ To understand why **releases never rebuild code (RP-2)** and why retagging an im
 
 ### Anatomy of an OCI Image Manifest
 
-When BuildKit compiles `Vitki` on merge to `main`, it writes two types of immutable objects into `Harbor`: raw blobs (filesystem layers and configuration JSON) and a top-level manifest (`application/vnd.oci.image.manifest.v1+json` or Docker v2 Schema 2):
+When BuildKit compiles `reference-service` on merge to `main`, it writes two types of immutable objects into `Harbor`: raw blobs (filesystem layers and configuration JSON) and a top-level manifest (`application/vnd.oci.image.manifest.v1+json` or Docker v2 Schema 2):
 
 ```json
 {
@@ -89,7 +89,7 @@ Every node in this tree is addressed strictly by the SHA-256 hash of its exact b
 
 ### What Lives on Disk Inside Harbor
 
-Inside Harbor's backing store on `Norns`, every layer blob and config blob sits in a content-addressed directory tree indexed purely by SHA-256 prefix:
+Inside Harbor's backing store on `prod-cluster`, every layer blob and config blob sits in a content-addressed directory tree indexed purely by SHA-256 prefix:
 
 ```text
 /data/registry/docker/registry/v2/blobs/sha256/
@@ -102,7 +102,7 @@ Inside Harbor's backing store on `Norns`, every layer blob and config blob sits 
 Now look at how **tags** are stored:
 
 ```text
-/data/registry/docker/registry/v2/repositories/platform/vitki/_manifests/tags/
+/data/registry/docker/registry/v2/repositories/platform/reference-service/_manifests/tags/
 ├── b42/current/link                   -> contains "sha256:7f9a8b1c2d3e..."
 ├── sha-9f8a3c21e01b/current/link      -> contains "sha256:7f9a8b1c2d3e..."
 ├── uat/current/link                   -> contains "sha256:7f9a8b1c2d3e..."
@@ -122,15 +122,15 @@ Furthermore, because Harbor speaks the OCI v1.1 Artifact Specification, the exac
 | **Application Image** | `application/vnd.oci.image.config.v1+json` | `:b<N>`, `:sha-<sha12>`, `:uat`, `:vX.Y.Z` | Compiled once on `main` ingress (**RP-1**); retagged on release (**RP-2**). |
 | **OCI Helm Chart** | `application/vnd.cncf.helm.config.v1+json` | `charts/<app>:<X.Y.Z>` | Packaged at release time containing the pinned `@sha256:` image digest; pulled by Argo CD (**RP-9**). |
 | **Cosign Attestation** | `application/vnd.dev.cosign.simplesigning.v1+json` | `:sha256-<digest>.sig` / `.att` | Cryptographic SLSA provenance and signature attached to the image digest (**RP-16**). |
-| **Detached Minisign Bundle** | `application/vnd.ravenhelm.bundle.v1+tar+zstd` | `:vX.Y.Z` + `.minisig` | Ed25519-signed client desktop and OTA archives for `Idunn` (**RP-8**). |
+| **Detached Minisign Bundle** | `application/vnd.ravenhelm.bundle.v1+tar+zstd` | `:vX.Y.Z` + `.minisig` | Ed25519-signed client desktop and OTA archives for `desktop-app` (**RP-8**). |
 
 ### Bypassing Cloudflare Tunnel Body Caps via Internal `harbor-nginx`
 
-Here is a physical constraint from the 2026-09-21 `Vitki` rollout that bites every self-hosted forge routing public traffic through a Cloudflare Zero Trust tunnel (`hrafngud`): Cloudflare tunnels and edge proxies enforce strict HTTP request body size caps (typically 100 MB on standard plans) and chunked-upload timeouts.
+Here is a physical constraint from the 2026-09-21 `reference-service` rollout that bites every self-hosted forge routing public traffic through a Cloudflare Zero Trust tunnel (`hub-host`): Cloudflare tunnels and edge proxies enforce strict HTTP request body size caps (typically 100 MB on standard plans) and chunked-upload timeouts.
 
-When a CI runner executing inside the `Norns` K3s cluster pushes a 350 MB Rust or Python ML container layer to `https://harbor.ravenhelm.dev`, routing that push out to the public internet and back through the Cloudflare tunnel trips `HTTP 413 Payload Too Large` or stalls mid-layer.
+When a CI runner executing inside the `prod-cluster` K3s cluster pushes a 350 MB Rust or Python ML container layer to `https://harbor.ravenhelm.dev`, routing that push out to the public internet and back through the Cloudflare tunnel trips `HTTP 413 Payload Too Large` or stalls mid-layer.
 
-Under ADR-0007, internal CI runners on `Norns` push layer blobs directly to the in-cluster service endpoint (`http://harbor-nginx.harbor.svc.cluster.local` or internal split-horizon DNS resolving `harbor.ravenhelm.dev` straight to the internal ingress IP) while branding the manifest metadata under the canonical `harbor.ravenhelm.dev/<project>/<app>` repository coordinate. Layer uploads run at 10 Gbps cluster-internal wire speed with zero Cloudflare body-size limits, while external clients and nodes resolve the canonical registry name cleanly.
+Under ADR-0007, internal CI runners on `prod-cluster` push layer blobs directly to the in-cluster service endpoint (`http://harbor-nginx.harbor.svc.cluster.local` or internal split-horizon DNS resolving `harbor.ravenhelm.dev` straight to the internal ingress IP) while branding the manifest metadata under the canonical `harbor.ravenhelm.dev/<project>/<app>` repository coordinate. Layer uploads run at 10 Gbps cluster-internal wire speed with zero Cloudflare body-size limits, while external clients and nodes resolve the canonical registry name cleanly.
 
 ---
 
@@ -139,9 +139,9 @@ Under ADR-0007, internal CI runners on `Norns` push layer blobs directly to the 
 Every time an approved pull request merges to `main`, `.forgejo/workflows/build.yml` compiles the image once and pushes three tags pointing to the **exact same canonical manifest digest**:
 
 ```text
-harbor.ravenhelm.dev/platform/vitki:b42                  <- Monotonic Build ID
-harbor.ravenhelm.dev/platform/vitki:sha-9f8a3c21e01b    <- Source Commit SHA (12 chars)
-harbor.ravenhelm.dev/platform/vitki:uat                 <- Moving Staging Stream Tag
+harbor.ravenhelm.dev/platform/reference-service:b42                  <- Monotonic Build ID
+harbor.ravenhelm.dev/platform/reference-service:sha-9f8a3c21e01b    <- Source Commit SHA (12 chars)
+harbor.ravenhelm.dev/platform/reference-service:uat                 <- Moving Staging Stream Tag
 ```
 
 All three resolve to one immutable hash:
@@ -174,7 +174,7 @@ Why three tags instead of one? Because three different consumers read the regist
 
 ### 1. `:b<N>` - The Monotonic Build Coordinate (For Operators)
 
-Humans cannot compare `sha256:7f9a...` and `sha256:4b4f...` on an incident call to tell which one was built first. `:b42` is strictly monotonic: it increments on every merge to `main` and never resets. When an operator checks `Vitki` in `:uat`, they see `:b42` immediately and know `:b42` is two merges ahead of `:b40`.
+Humans cannot compare `sha256:7f9a...` and `sha256:4b4f...` on an incident call to tell which one was built first. `:b42` is strictly monotonic: it increments on every merge to `main` and never resets. When an operator checks `reference-service` in `:uat`, they see `:b42` immediately and know `:b42` is two merges ahead of `:b40`.
 
 ### 2. `:sha-<commit12>` - The Git Tree Anchor (For Forensics)
 
@@ -198,19 +198,19 @@ Before writing `scripts/harbor-artifact.sh`, we hit two broken patterns that eve
 
 ```bash
 # THE NAIVE ANTI-PATTERN: NEVER RUN THIS IN RELEASE CI
-docker pull harbor.ravenhelm.dev/platform/vitki:b42
-docker tag harbor.ravenhelm.dev/platform/vitki:b42 harbor.ravenhelm.dev/platform/vitki:v1.4.2
-docker push harbor.ravenhelm.dev/platform/vitki:v1.4.2
+docker pull harbor.ravenhelm.dev/platform/reference-service:b42
+docker tag harbor.ravenhelm.dev/platform/reference-service:b42 harbor.ravenhelm.dev/platform/reference-service:v1.4.2
+docker push harbor.ravenhelm.dev/platform/reference-service:v1.4.2
 ```
 
-Running `docker pull` on a release job requires a privileged Docker socket (which fails immediately if the job lands on an `eikthyrnir` scheduler runner pool without a dind socket), pulls gigabytes of layer tarballs across the network onto ephemeral disk, and risks re-serializing the manifest JSON with a different digest.
+Running `docker pull` on a release job requires a privileged Docker socket (which fails immediately if the job lands on an `build-host` scheduler runner pool without a dind socket), pulls gigabytes of layer tarballs across the network onto ephemeral disk, and risks re-serializing the manifest JSON with a different digest.
 
 #### Corpse 2: The Harbor `/api/v2.0` Management API `403 Forbidden` (2026-09-20, CI Run 90)
 
 To avoid pulling layers, our first script called Harbor's proprietary REST management endpoint:
 
 ```http
-POST /api/v2.0/projects/platform/repositories/vitki/artifacts/sha256:7f9a.../tags HTTP/1.1
+POST /api/v2.0/projects/platform/repositories/reference-service/artifacts/sha256:7f9a.../tags HTTP/1.1
 Host: harbor.ravenhelm.dev
 Content-Type: application/json
 
@@ -228,29 +228,29 @@ Every OCI registry on earth implements the **Docker Registry HTTP API v2** (`/v2
 ```
 [ Release Runner ]                                           [ Harbor Registry (OCI v2) ]
         │                                                                  │
-        │ 1. HEAD /v2/platform/vitki/manifests/v1.4.2 (Idempotency Check)  │
+        │ 1. HEAD /v2/platform/reference-service/manifests/v1.4.2 (Idempotency Check)  │
         ├─────────────────────────────────────────────────────────────────>│
         │<─── 404 Not Found (or 200 OK if already pointing to b42) ────────┤
         │                                                                  │
-        │ 2. GET /v2/platform/vitki/manifests/sha256:7f9a8b1c...           │
+        │ 2. GET /v2/platform/reference-service/manifests/sha256:7f9a8b1c...           │
         │    Accept: OCI Manifest v1 / Docker v2 Schema 2                  │
         ├─────────────────────────────────────────────────────────────────>│
         │<─── 200 OK + Content-Type + <raw 2 KB manifest JSON> ────────────┤
         │                                                                  │
-        │ 3. PUT /v2/platform/vitki/manifests/v1.4.2                       │
+        │ 3. PUT /v2/platform/reference-service/manifests/v1.4.2                       │
         │    Content-Type: <preserved exact mediaType>                     │
         │    <raw 2 KB manifest JSON>                                      │
         ├─────────────────────────────────────────────────────────────────>│
         │<─── 201 Created (Docker-Content-Digest: sha256:7f9a8b1c...) ─────┤
         │                                                                  │
-        │ 4. HEAD /v2/platform/vitki/manifests/v1.4.2 (Action Proof)       │
+        │ 4. HEAD /v2/platform/reference-service/manifests/v1.4.2 (Action Proof)       │
         ├─────────────────────────────────────────────────────────────────>│
         │<─── 200 OK (Docker-Content-Digest == sha256:7f9a8b1c...) ────────┤
 ```
 
-1. **Idempotency Pre-flight (`HEAD`):** Query `/v2/platform/vitki/manifests/v1.4.2`. If it returns `200 OK` with a `Docker-Content-Digest` equal to `:b42`'s digest, exit `0` immediately (safe retry). If it returns `200 OK` with a *different* digest, exit `1` immediately to block an illegal tag overwrite.
-2. **Raw Manifest Fetch (`GET`):** Fetch the raw manifest JSON bytes of the target digest (`GET /v2/platform/vitki/manifests/sha256:7f9a...`) into a temporary file without formatting or parsing through `jq` (preserving exact whitespace so the SHA-256 hash of the document stays byte-identical), and capture its exact `Content-Type` header.
-3. **Pointer Binding (`PUT`):** `PUT` those exact raw bytes to `/v2/platform/vitki/manifests/v1.4.2` with the captured `Content-Type`. Harbor verifies that all referenced layer digests already sit in `/data/registry/.../blobs/`, writes the 71-byte tag link, and returns `201 Created`.
+1. **Idempotency Pre-flight (`HEAD`):** Query `/v2/platform/reference-service/manifests/v1.4.2`. If it returns `200 OK` with a `Docker-Content-Digest` equal to `:b42`'s digest, exit `0` immediately (safe retry). If it returns `200 OK` with a *different* digest, exit `1` immediately to block an illegal tag overwrite.
+2. **Raw Manifest Fetch (`GET`):** Fetch the raw manifest JSON bytes of the target digest (`GET /v2/platform/reference-service/manifests/sha256:7f9a...`) into a temporary file without formatting or parsing through `jq` (preserving exact whitespace so the SHA-256 hash of the document stays byte-identical), and capture its exact `Content-Type` header.
+3. **Pointer Binding (`PUT`):** `PUT` those exact raw bytes to `/v2/platform/reference-service/manifests/v1.4.2` with the captured `Content-Type`. Harbor verifies that all referenced layer digests already sit in `/data/registry/.../blobs/`, writes the 71-byte tag link, and returns `201 Created`.
 4. **Action Proof (`HEAD`):** Execute a follow-up `HEAD` request against `:v1.4.2` and assert that the returned `Docker-Content-Digest` matches `:b42`'s digest character for character.
 
 Total wire payload: under 4 kilobytes. Total execution time: under 200 milliseconds. Zero Docker daemons, zero layer downloads, and zero project-admin tokens required.
@@ -259,12 +259,12 @@ Total wire payload: under 4 kilobytes. Total execution time: under 200 milliseco
 
 ## 4. The Runtime Pinning Standard & `containerd` `ChainID` Verification
 
-Passing a bare tag (`image: harbor.ravenhelm.dev/platform/vitki:v1.4.2` or `:latest`) to a production Kubernetes cluster violates **RP-4 (Tags for Humans, Digests for Runtime)**.
+Passing a bare tag (`image: harbor.ravenhelm.dev/platform/reference-service:v1.4.2` or `:latest`) to a production Kubernetes cluster violates **RP-4 (Tags for Humans, Digests for Runtime)**.
 
 ### Why Bare Tags Fail on the Node
 
-1. **Silent Auto-Rolls (`freyr-api :latest`):** As caught in the 2026-09-16 audit, running an unpinned `:latest` tag meant any pod eviction or node reboot on `Norns` (`urd`, `verdandi`, `skuld`) caused the kubelet to pull the newest trunk build into production without a release PR.
-2. **Split-Brain Node Caches (`IfNotPresent`):** Under Kubernetes' default `imagePullPolicy: IfNotPresent` for version tags, if `:v1.4.2` is ever moved in the registry, `urd` runs its cached Monday layers while `skuld` pulls Tuesday's layers.
+1. **Silent Auto-Rolls (`api-service-api :latest`):** As caught in the 2026-09-16 audit, running an unpinned `:latest` tag meant any pod eviction or node reboot on `prod-cluster` (`prod-a`, `prod-b`, `prod-c`) caused the kubelet to pull the newest trunk build into production without a release PR.
+2. **Split-Brain Node Caches (`IfNotPresent`):** Under Kubernetes' default `imagePullPolicy: IfNotPresent` for version tags, if `:v1.4.2` is ever moved in the registry, `prod-a` runs its cached Monday layers while `prod-c` pulls Tuesday's layers.
 3. **Kernel Unpack Verification (`ChainID`):** When `containerd` pulls an image, it does not trust tag names; it computes a cryptographic `ChainID` across the uncompressed `DiffID` of every layer from bottom ($L_0$) to top ($L_n$):
 
 $$\text{ChainID}(L_0) = \text{DiffID}(L_0)$$
@@ -278,7 +278,7 @@ In every RROM Helm chart (`chart/values.yaml`), image coordinates are split into
 
 ```yaml
 image:
-  repository: harbor.ravenhelm.dev/platform/vitki
+  repository: harbor.ravenhelm.dev/platform/reference-service
   tag: v1.4.2
   digest: sha256:7f9a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a
   build: b42
@@ -294,10 +294,10 @@ spec:
       imagePullPolicy: IfNotPresent
 ```
 
-The live pod spec on `Norns` reads:
+The live pod spec on `prod-cluster` reads:
 
 ```text
-harbor.ravenhelm.dev/platform/vitki:v1.4.2@sha256:7f9a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a
+harbor.ravenhelm.dev/platform/reference-service:v1.4.2@sha256:7f9a8b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a
 ```
 
 Operators running `kubectl get pods` see `v1.4.2`. `containerd` schedules strictly by `@sha256:7f9a...`. And because the digest is immutable, `imagePullPolicy: IfNotPresent` is 100% safe: nodes cache verified layers locally without ever risking split-brain drift.
@@ -307,7 +307,7 @@ Meanwhile, staging (`chart/values-uat.yaml`) tracks the moving `:uat` stream:
 ```yaml
 # chart/values-uat.yaml
 image:
-  repository: harbor.ravenhelm.dev/platform/vitki
+  repository: harbor.ravenhelm.dev/platform/reference-service
   tag: uat
   digest: ""
   pullPolicy: Always
@@ -330,7 +330,7 @@ Configure a project-level **Tag Immutability Rule** in Harbor across every produ
 | Tag Pattern | Harbor Retention Rule | Operational Purpose |
 | :--- | :--- | :--- |
 | `v*` | **Retain Indefinitely** | Production releases and historical rollback targets (**RP-14**). |
-| `charts/*` | **Retain Indefinitely** | Immutable OCI Helm charts referenced by `norns-gitops`. |
+| `charts/*` | **Retain Indefinitely** | Immutable OCI Helm charts referenced by `platform-gitops`. |
 | `:b<N>` | **Retain Last 100 Builds** | Recent trunk builds for UAT promotion and bisection. |
 | `:sha-*` | **Retain Last 100 Builds** | Matches `:b<N>` retention for commit-to-binary forensics. |
 | `:uat` | **Retain Current Pointer** | Moving pointer to the head `main` build. |
@@ -368,7 +368,7 @@ set -euo pipefail
 
 REG="${HARBOR_REGISTRY:-harbor.ravenhelm.dev}"
 PROJ="${HARBOR_PROJECT:-platform}"
-IMG="${IMAGE_NAME:-vitki}"
+IMG="${IMAGE_NAME:-reference-service}"
 
 V2="https://${REG}/v2/${PROJ}/${IMG}"
 ACCEPT='Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json'

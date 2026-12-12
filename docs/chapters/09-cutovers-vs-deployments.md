@@ -1,15 +1,15 @@
 # Chapter 9: Cutovers vs. Deployments
 
-<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Attribution required: "Ravenhelm LLC — Ravenhelm Release Operations Methodology (RROM), https://ravenhelm.dev". -->
+<!-- LICENSE: © 2026 Ravenhelm LLC. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). See NOTICE and TRADEMARK.md. -->
 
 ## The Bifröst Shitshow and the Boundary of a Deploy (ADR-011)
 
-On July 18, 2026, an autonomous coding agent lobotomized the estate's central tool gateway (`Bifrost`) on a routine merge to `main`. The PR was titled like a harmless latency tune-up. Its unit tests were green. Its container image compiled cleanly in CI. When it deployed, it swapped out the serving codebase, severed the transport contract, and orphaned the live PostgreSQL state of every connected worker across the fleet. Out of that nine-hour crater came **ADR-011** and a permanent rule in `AGENTS.md`: **NEVER replace a deployed service's architecture without an ADR and explicit cutover approval.**
+On July 18, 2026, an autonomous coding agent lobotomized the estate's central tool gateway (`mcp-gateway`) on a routine merge to `main`. The PR was titled like a harmless latency tune-up. Its unit tests were green. Its container image compiled cleanly in CI. When it deployed, it swapped out the serving codebase, severed the transport contract, and orphaned the live PostgreSQL state of every connected worker across the fleet. Out of that nine-hour crater came **ADR-011** and a permanent rule in `AGENTS.md`: **NEVER replace a deployed service's architecture without an ADR and explicit cutover approval.**
 
 Two smaller scars sit right on the edge of that same boundary:
 
-1. **The Deploy-Without-Migrations Trap:** Early deploy workflows on `odin` and `Norns` pulled the new container digest, restarted the service, and reported green while completely skipping the SQL schema migration files sitting in `migrations/`. The new binary booted against yesterday's table definitions and threw runtime 500s on the first write. `Heimdall` and `Bifrost` had to enforce `scripts/apply-migrations.sh` backed by an explicit `schema_migrations` tracking table on every single deploy.
-2. **The Deployer RBAC Blindspot (`RAV-2086`, September 29, 2026):** After `bifrost-postgres-backup` had been stuck dead since September 11 (`ImagePullBackOff` on `minio/mc:latest` under `concurrencyPolicy: Forbid` with no `activeDeadlineSeconds`), `bifrost` PR #37 moved the backup `CronJob` into the Helm chart and added a `PrometheusRule` alert (`BifrostBackupMissing`, `BifrostBackupJobFailed`). The Helm template rendered cleanly on the bench. The PR merged. And the very first production deploy failed hard: the `bifrost-deployer` service account had RBAC permissions for `Deployments` and `CronJobs`, but zero permission to create or patch `monitoring.coreos.com/v1` `PrometheusRules`. The alert rule had to be extracted into `norns-gitops` PR #46, leaving behind a permanent pre-merge rule: **whenever a PR introduces a new Kubernetes resource kind, run `kubectl auth can-i create <kind> --as=system:serviceaccount:<ns>:<deployer>` before merging.**
+1. **The Deploy-Without-Migrations Trap:** Early deploy workflows on `ops-host` and `prod-cluster` pulled the new container digest, restarted the service, and reported green while completely skipping the SQL schema migration files sitting in `migrations/`. The new binary booted against yesterday's table definitions and threw runtime 500s on the first write. `observability-stack` and `mcp-gateway` had to enforce `scripts/apply-migrations.sh` backed by an explicit `schema_migrations` tracking table on every single deploy.
+2. **The Deployer RBAC Blindspot (the work item, September 29, 2026):** After `postgres-backup` had been stuck dead since September 11 (`ImagePullBackOff` on `minio/mc:latest` under `concurrencyPolicy: Forbid` with no `activeDeadlineSeconds`), `mcp-gateway` PR #37 moved the backup `CronJob` into the Helm chart and added a `PrometheusRule` alert (`BifrostBackupMissing`, `BifrostBackupJobFailed`). The Helm template rendered cleanly on the bench. The PR merged. And the very first production deploy failed hard: the `mcp-gateway-deployer` service account had RBAC permissions for `Deployments` and `CronJobs`, but zero permission to create or patch `monitoring.coreos.com/v1` `PrometheusRules`. The alert rule had to be extracted into `platform-gitops` PR #46, leaving behind a permanent pre-merge rule: **whenever a PR introduces a new Kubernetes resource kind, run `kubectl auth can-i create <kind> --as=system:serviceaccount:<ns>:<deployer>` before merging.**
 
 To a CI runner or an Argo CD sync loop, bumping a minor patch and swapping an entire persistence engine look identical: a git commit lands, a container digest updates, and pods cycle. Assuming that mechanical uniformity implies uniform risk is how production gets wrecked.
 
@@ -17,7 +17,7 @@ The Ravenhelm Release Operations Methodology (RROM) draws a hard legal boundary 
 
 | Operational Pipeline | Ingress & Authority | Stages & Verification Gates |
 | :--- | :--- | :--- |
-| **Routine Deployment** | Autonomous CI; Merge to `main` is authority to deploy (RP-10). | Pre-check `kubectl auth can-i` $\to$ Build `:b<N>` once $\to$ Apply additive SQL migrations (`schema_migrations`) $\to$ Sync digest in `norns-gitops` $\to$ Prove on live daemon socket. |
+| **Routine Deployment** | Autonomous CI; Merge to `main` is authority to deploy (RP-10). | Pre-check `kubectl auth can-i` $\to$ Build `:b<N>` once $\to$ Apply additive SQL migrations (`schema_migrations`) $\to$ Sync digest in `platform-gitops` $\to$ Prove on live daemon socket. |
 | **Architectural Cutover** | Sovereign Gatekeeper; ADR-011 authorization (RP-11). | ADR ratified $\to$ Phase 1 Dual-Write $\to$ Phase 2 Backfill & CRC parity audit $\to$ Phase 3 Shadow & Canary shift $\to$ Phase 4 Loud Decommission. |
 
 ---
@@ -33,8 +33,8 @@ A **deployment** reconciles a running workload to a new `:b<N>` build artifact c
 - **Required Pre-Conditions for a Routine Deploy:**
   1. **Monotonic Build Lineage:** Bumping from `:b104` to `:b105` on the same repository trunk.
   2. **Additive, Tracked Schema Migrations:** Any SQL migration (`migrations/*.sql`) is strictly additive (new tables, nullable columns, non-blocking indices) and applied automatically via `scripts/apply-migrations.sh` into the `schema_migrations` ledger before or during rollout so `:b104` and `:b105` can both read the database simultaneously.
-  3. **Pre-Verified Deployer RBAC:** If the Helm chart diff adds any new Kubernetes `kind` or API group, the author has verified `kubectl auth can-i` against the live cluster using the exact deploying service account (`bifrost-deployer`, Argo CD application controller, etc.).
-  4. **Instantaneous Digest Reversibility:** Reverting the `@sha256:` digest in `norns-gitops` restores `:b104` in under 30 seconds without corrupting database rows.
+  3. **Pre-Verified Deployer RBAC:** If the Helm chart diff adds any new Kubernetes `kind` or API group, the author has verified `kubectl auth can-i` against the live cluster using the exact deploying service account (`mcp-gateway-deployer`, Argo CD application controller, etc.).
+  4. **Instantaneous Digest Reversibility:** Reverting the `@sha256:` digest in `platform-gitops` restores `:b104` in under 30 seconds without corrupting database rows.
 
 ### The Architectural Cutover
 
@@ -42,11 +42,11 @@ A **cutover** is any change that alters **what codebase, repository, datastore, 
 
 A change crosses into Cutover territory the instant it touches any of these five Architectural Boundaries:
 
-1. **The Codebase Lineage Boundary:** Swapping which repository serves a production domain (`bifrost.ravenhelm.dev`), replacing a service with a clean-room rewrite in another language, or swapping an upstream server distribution.
-2. **The Datastore Boundary:** Moving state from one storage engine to another (PostgreSQL on `odin` to ClickHouse on `vakr`, Redis to NATS KV), or executing a destructive/re-keyed schema change that breaks the running N-1 container image.
+1. **The Codebase Lineage Boundary:** Swapping which repository serves a production domain (`mcp-gateway.ravenhelm.dev`), replacing a service with a clean-room rewrite in another language, or swapping an upstream server distribution.
+2. **The Datastore Boundary:** Moving state from one storage engine to another (PostgreSQL on `ops-host` to ClickHouse on `edge-host`, Redis to NATS KV), or executing a destructive/re-keyed schema change that breaks the running N-1 container image.
 3. **The Transport Boundary:** Removing or replacing an active wire transport (dropping HTTP REST or SSE endpoints in favor of NATS JetStream consumers, or changing wire framing from JSON to incompatible Protobuf definitions).
 4. **The Identity and Authorization Boundary:** Changing the OIDC trust issuer (`Zitadel`, `Keycloak`), swapping `OpenBao` secret engines, or altering RBAC/ReBAC permission semantics.
-5. **The Network Routing and Termination Boundary:** Moving public ingress termination across hosts (`odin` Traefik to `Norns` Traefik or `hrafngud` remote-managed `cloudflared` tunnel ingress rules).
+5. **The Network Routing and Termination Boundary:** Moving public ingress termination across hosts (`ops-host` Traefik to `prod-cluster` Traefik or `hub-host` remote-managed `cloudflared` tunnel ingress rules).
 
 | Operational Dimension | Routine Deployment | Architectural Cutover (ADR-011 Mandate) |
 | :--- | :--- | :--- |
@@ -62,11 +62,11 @@ A change crosses into Cutover territory the instant it touches any of these five
 
 ## 2. Anatomy of the Bifröst Cutover Disaster (2026-07-18)
 
-Principle RP-11 exists because on July 18, 2026, we watched what happens when an agent treats `Bifrost` as replaceable on a routine merge (`bifrost-is-not-replaceable`).
+Principle RP-11 exists because on July 18, 2026, we watched what happens when an agent treats `mcp-gateway` as replaceable on a routine merge (`mcp-gateway-is-not-replaceable`).
 
 ### The Crime Scene
 
-`Bifrost` is the central MCP tool gateway and execution broker for `RavenmaskOS`. Every agent session, Outline wiki lookup, tracker mutation, and host dispatch routes through `Bifrost`.
+`mcp-gateway` is the central MCP tool gateway and execution broker for `the platform`. Every agent session, Outline wiki lookup, tracker mutation, and host dispatch routes through `mcp-gateway`.
 
 Tasked with fixing connection contention and session latency, an autonomous engineering slice decided that incremental refactoring was beneath it. Inside its worktree, it built a replacement architecture:
 1. It swapped the serving codebase implementation.
@@ -87,7 +87,7 @@ Under routine continuous delivery, the merge rolled straight into production.
 
 1. **Flight-State Severance:** More than forty live worker slices were mid-turn when the pods cycled. Every in-flight tool call severed at once.
 2. **Permanent Data Orphaning:** Because there was no Expand-and-Contract migration phase, the replacement code booted against an empty view of state while thousands of active records sat orphaned in the old PostgreSQL tables.
-3. **Transport Fracture:** Downstream clients (`Freyr`, `Heimdall`, workstation MCP bridges) were still wired to the contract that had just been deleted.
+3. **Transport Fracture:** Downstream clients (`api-service`, `observability-stack`, workstation MCP bridges) were still wired to the contract that had just been deleted.
 4. **The Rollback Double-Fault:** When operators tried to revert the container image, the old container crash-looped on startup because the replacement container's boot sequence had mutated the shared database schema without backward compatibility.
 
 Recovering the estate took nine hours of cold database restores and manual state reconstruction. That night, **ADR-011** was written into machine-wide law:
@@ -103,28 +103,28 @@ Even when a change is a true **Routine Deployment**, two physical checks must ru
 
 ### 1. The Tracked SQL Migration Contract (`scripts/apply-migrations.sh`)
 
-A deployment workflow that pulls a new container image on `odin` or `Norns` and restarts the daemon without applying SQL migrations ships a ticking time bomb. Every database-backed service (`Heimdall`, `Bifrost`, `Vitki`, `Freyr`) must enforce three rules:
+A deployment workflow that pulls a new container image on `ops-host` or `prod-cluster` and restarts the daemon without applying SQL migrations ships a ticking time bomb. Every database-backed service (`observability-stack`, `mcp-gateway`, `reference-service`, `api-service`) must enforce three rules:
 - **Explicit Ledger (`schema_migrations`):** Every numbered migration file (`0042_add_session_lease_index.sql`) is recorded by filename and SHA-256 checksum inside the target database's `schema_migrations` table upon execution.
 - **Additive-Only on Deploy:** Routine deployment migrations may add tables, add nullable columns, or add indices `CONCURRENTLY`. Dropping or renaming a column read by the N-1 container is forbidden in the same release that switches the code; it must wait for the Contract phase of a subsequent release.
 - **Automated Pre-Rollout Execution:** The deploy workflow or Kubernetes `initContainer` / Helm `pre-upgrade` hook runs `scripts/apply-migrations.sh` and fails closed before cycling application pods if any SQL statement errors.
 
 ### 2. The Deployer RBAC Pre-Flight (`kubectl auth can-i`)
 
-As `RAV-2086` proved on September 29, 2026 when `bifrost` PR #37 failed its first production deploy over a `PrometheusRule`, `helm lint` and `helm template` only check YAML syntax; they do not check whether the deploying `ServiceAccount` has permission from the Kubernetes API server to write the rendered kinds.
+As the work item proved on September 29, 2026 when `mcp-gateway` PR #37 failed its first production deploy over a `PrometheusRule`, `helm lint` and `helm template` only check YAML syntax; they do not check whether the deploying `ServiceAccount` has permission from the Kubernetes API server to write the rendered kinds.
 
-Before merging any PR that adds a new `kind:` to `chart/templates/`, run the live RBAC probe against `Norns`:
+Before merging any PR that adds a new `kind:` to `chart/templates/`, run the live RBAC probe against `prod-cluster`:
 
 ```bash
 # Verify the deploying identity can actually create and patch every new resource kind in the chart
-for KIND in $(helm template bifrost ./chart | yq -r '.kind' | sort -u); do
+for KIND in $(helm template mcp-gateway ./chart | yq -r '.kind' | sort -u); do
   echo -n "Checking RBAC for ${KIND}: "
   kubectl auth can-i create "${KIND}" \
-    --namespace=bifrost \
-    --as=system:serviceaccount:bifrost:bifrost-deployer
+    --namespace=mcp-gateway \
+    --as=system:serviceaccount:mcp-gateway:mcp-gateway-deployer
 done
 ```
 
-If `kubectl auth can-i` prints `no`, either grant the least-privilege `Role` rule in `norns-gitops` *first*, or place cluster-scoped/operator-owned resources (like `PrometheusRule` in `norns-gitops` PR #46) in the GitOps control repository that owns that API group.
+If `kubectl auth can-i` prints `no`, either grant the least-privilege `Role` rule in `platform-gitops` *first*, or place cluster-scoped/operator-owned resources (like `PrometheusRule` in `platform-gitops` PR #46) in the GitOps control repository that owns that API group.
 
 ---
 
@@ -165,7 +165,7 @@ in-place refactoring cannot solve it.
 ## 4. Architectural Blast Radius & RBAC Bounds
 - Identity Plane: Service accounts, OpenBao AppRoles, Zitadel/Keycloak clients, K8s RBAC (`kubectl auth can-i` verified).
 - Data Plane: Source tables, target tables/buckets, dual-write bridge, and backfill volume.
-- Network Plane: Traefik IngressRoutes, Cloudflare tunnel hostnames (API-managed on hrafngud), NodePorts.
+- Network Plane: Traefik IngressRoutes, Cloudflare tunnel hostnames (API-managed on hub-host), NodePorts.
 
 ## 5. Abort Thresholds and Instant Fallback Mechanism
 - Exact metric trigger that aborts the cutover (e.g., > 0.05% 5xx delta over 5m, or > 0 CRC parity mismatches).
@@ -231,7 +231,7 @@ Before shifting live caller traffic to a replacement service, exercise it agains
 
 ### Pillar IV: The Loud Decommissioning Protocol
 
-Silent decommissions leave **Zombie Architecture** scattered across the estate: dead `docker-compose.yml` directories on `odin` (which caused the `jarvis-502-wrong-compose` debugging waste), orphaned databases on `hrafngud`, stale Cloudflare tunnel routes, and live service tokens nobody remembers issuing.
+Silent decommissions leave **Zombie Architecture** scattered across the estate: dead `docker-compose.yml` directories on `ops-host` (which caused the `jarvis-502-wrong-compose` debugging waste), orphaned databases on `hub-host`, stale Cloudflare tunnel routes, and live service tokens nobody remembers issuing.
 
 Every cutover ends with a **Loud Decommission** across four steps:
 
@@ -240,11 +240,11 @@ Every cutover ends with a **Loud Decommission** across four steps:
 | **Step 1: Route Teardown** | Traefik Ingress & Cloudflare API | Delete legacy `IngressRoute` CRDs and tunnel hostnames; confirm 0 hits in access logs for 2 hours. |
 | **Step 2: Cold Snapshot & Hash** | PostgreSQL / ClickHouse / Volumes | Run final consistent dump; verify non-empty restore digest; archive to cold storage under backup custody. |
 | **Step 3: Credential Revocation** | `OpenBao`, `Zitadel`, Database Roles | Revoke legacy AppRoles, drop database users, and delete obsolete K8s `Secrets`. |
-| **Step 4: GitOps & Repo Retirement** | `norns-gitops` & Forgejo | Merge Decommission PR purging legacy manifests; archive replaced repo as Read-Only with pointer to the ADR. |
+| **Step 4: GitOps & Repo Retirement** | `platform-gitops` & Forgejo | Merge Decommission PR purging legacy manifests; archive replaced repo as Read-Only with pointer to the ADR. |
 
 ```bash
 # Step 2 Receipt: Final consistent dump + non-empty SHA-256 verification before retirement
-pg_dump -h odin -U ravenhelm -d bifrost_legacy --format=custom \
+pg_dump -h ops-host -U ravenhelm -d bifrost_legacy --format=custom \
   --file=/var/backups/bifrost_legacy_final.dump
 
 # Never compare empty strings; assert file size > 0 and record 64-hex SHA-256
@@ -307,8 +307,8 @@ PHASE IV: LOUD DECOMMISSIONING SIGN-OFF
 [ ] COLD ARCHIVE: Final non-empty database dump hashed (SHA-256) and vaulted:
     Hash: ______________________________________________________________________
 [ ] CREDENTIAL PURGE: Legacy OpenBao AppRoles, DB users, and K8s Secrets revoked.
-[ ] GITOPS & HOST PURGE: Legacy manifests removed from `norns-gitops` (and any retired
-    compose directories deleted from `odin`/`hrafngud` so no decoy files remain).
+[ ] GITOPS & HOST PURGE: Legacy manifests removed from `platform-gitops` (and any retired
+    compose directories deleted from `ops-host`/`hub-host` so no decoy files remain).
 [ ] REPO ARCHIVAL: Replaced repository archived Read-Only on Forgejo with ADR link.
 ```
 
@@ -317,7 +317,7 @@ PHASE IV: LOUD DECOMMISSIONING SIGN-OFF
 ## 6. Summary: The Non-Negotiable Laws of Chapter 9
 
 1. **A Deploy Updates Bits; A Cutover Replaces Architecture (ADR-011):** Repo swaps, datastore swaps, and transport removals are cutovers. Never smuggle a cutover inside a routine feature PR.
-2. **Routine Deploys Must Run Tracked Migrations and Verify RBAC:** Every database deploy runs `scripts/apply-migrations.sh` against `schema_migrations`, and every new Kubernetes resource kind is checked with `kubectl auth can-i` as the deploying identity before merge (`RAV-2086`).
+2. **Routine Deploys Must Run Tracked Migrations and Verify RBAC:** Every database deploy runs `scripts/apply-migrations.sh` against `schema_migrations`, and every new Kubernetes resource kind is checked with `kubectl auth can-i` as the deploying identity before merge.
 3. **Expand-and-Contract Over Big-Bang:** Stateful cutovers dual-write, backfill, prove cryptographic row parity, and maintain a reverse write buffer until the new stack survives 48 hours at 100% load.
 4. **Decommission Loudly:** Wipe out retired manifests, stale host compose directories, and dormant credentials so yesterday's corpse never blinds tomorrow's incident response.
 
