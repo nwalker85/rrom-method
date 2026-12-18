@@ -29,12 +29,13 @@ A principle that never appears in a pull request block, a CI failure log, an Arc
 > **What the Human Operator Retains:**  
 > The human operator holds non-delegable custody over architectural cutover gates (`RP-11`), hardware-signed **Action-Hash Elevation** tokens (`RP-12`, `RP-17`), and final release merge-and-deploy execution (`RP-10`). Agents assemble the cryptographic receipts; a human clicks the accept/reject button.
 
-The principles divide into four operational categories:
+The principles divide into five operational categories:
 
 1. **Category I: Artifact Custody & Immutability** (`RP-1` through `RP-5`)
 2. **Category II: Multi-Surface Rails** (`RP-6` through `RP-8`)
 3. **Category III: Deployment Authority & Cutover Governance** (`RP-9` through `RP-12`)
 4. **Category IV: Verification, Rollback & Custody Hygiene** (`RP-13` through `RP-18`)
+5. **Category V: Evidence-Bound Release** (`RP-19`)
 
 ---
 
@@ -416,7 +417,79 @@ git config --get remote.origin.fetch >/dev/null || {
 
 ---
 
-## Summary Reference Matrix (`RP-1` through `RP-18`)
+## Category V: Evidence-Bound Release
+
+Category V establishes that a release is not merely a naming act over existing artifacts (RP-2); it is an **evidence-bound administrative act** that requires cryptographic proof the build executed as declared, against the declared source, in the declared environment, with the declared invariants holding.
+
+```
++───────────────────────────────────────────────────────────────────────────────────+
+| CATEGORY V: EVIDENCE-BOUND RELEASE                                               |
+|                                                                                   |
+|  [ Build :b<N> Complete ]                                                         |
+|         │                                                                         |
+|         ▼                                                                         |
+|  [ got trace wraps build ] ──► :b<N>.got pushed to Harbor (RP-1)                  |
+|         │                                                                         |
+|         ▼                                                                         |
+|  [ got verify evaluates 13 dimensions ]                                           |
+|         │                                                                         |
+|         ├─► Critical: artifact_commitment_integrity, invocation_binding,         |
+|         │       execution_binding, structural_validity  = VERIFIED               |
+|         │                                                                         |
+|         ├─► Warning: evidence_coverage, witness_attribution,                     |
+|         │       invariant_evaluation, signer_authenticity  = VERIFIED or WAIVED  |
+|         │                                                                         |
+|         ▼                                                                         |
+|  [ Release Gate: RP-19 ] ──► Zero violated, all critical verified                |
+|         │                                                                         |
+|         ▼                                                                         |
+|  [ Retag :b<N> → vX.Y.Z ] + [ Retag :b<N>.got → vX.Y.Z.got ] (RP-2)              |
+|                                                                                   |
+|  RP-19: Evidence-Bound Release                                                    |
++───────────────────────────────────────────────────────────────────────────────────+
+```
+
+### RP-19: Evidence-Bound Release
+
+**Canonical Statement:** No build `:b<N>` may be promoted to a release tag `vX.Y.Z` unless its GOT receipt `:b<N>.got` exists in Harbor, passes `got verify` with zero violated dimensions, and has all critical dimensions in `verified` state.
+
+**Bench Physics:** A build artifact in Harbor proves *bytes exist*. A GOT receipt proves *those bytes were produced by this exact command, against this exact source, in this exact environment, with these exact invariants holding*. Without the receipt, the release gate in `.forgejo/workflows/release.yml` has only `docker push` exit codes and `Harbor` 200 OK responses — the same signals that passed the `api-service-api :latest` auto-roll (2026-09-16) and the `DIS v1.8.0` fiction release (2026-10-09).
+
+**The v1 Corpse:** *The Green Pipeline That Shipped Nothing (2026-09-09 & 2026-10-09).* Ten features with 73 green tests, zero callers. `DIS v1.8.0` advertising seven constructs with zero matches in source. Both passed CI. Both shipped. Neither ran.
+
+**Mechanical Gate:** The release workflow (`release.yml`) **must** execute the evidence verification step before any retag:
+
+```bash
+# MANDATORY: Evidence gate before release retag
+oras pull harbor.ravenhelm.dev/rrom-evidence/${REPO}:b${BUILD_NUM}.got
+got verify b${BUILD_NUM}.got --json \
+  | jq -e '
+    .verification.integrityOk and
+    (.verification.dimensions[] | select(.status=="violated") | length == 0) and
+    (.verification.dimensions[] | select(.name=="artifact_commitment_integrity") | .status=="verified") and
+    (.verification.dimensions[] | select(.name=="invocation_binding") | .status=="verified") and
+    (.verification.dimensions[] | select(.name=="execution_binding") | .status=="verified")
+  ' || {
+    echo "FATAL: RP-19 Violation - Build b${BUILD_NUM} evidence insufficient for release" >&2
+    exit 1
+  }
+```
+
+**Critical Dimensions (Must Be `verified`):**
+- `artifact_commitment_integrity` — Built artifacts match declared commitments
+- `invocation_binding` — Build command bound to declared source commit
+- `execution_binding` — Execution occurred as traced (no substitution)
+- `structural_validity` — Receipt structure is cryptographically sound
+
+**Warning Dimensions (May Be `unestablished` with Documented Waiver):**
+- `evidence_coverage` — Coverage predicates incomplete
+- `witness_attribution` — stdout/stderr capture incomplete
+- `invariant_evaluation` — Custom invariants not fully evaluated
+- `signer_authenticity` — Deed signature unverified
+
+---
+
+## Summary Reference Matrix (`RP-1` through `RP-19`)
 
 | ID | Principle | Core Invariant | Primary Estate Receipt / Gate |
 | :--- | :--- | :--- | :--- |
@@ -438,5 +511,6 @@ git config --get remote.origin.fetch >/dev/null || {
 | **RP-16** | **Immutable Audit Ledgers** | Sign provenance receipts; assert non-empty regex before hash comparison. | the work item `"" == ""` bug & 1-of-8 Postgres dump fix. |
 | **RP-17** | **Separation of Blast Radii** | Gate identity/secret/RBAC plans behind **Action-Hash Elevation**. | Hardware FIDO2 signature bound to `sha256(tfplan.bin)`. |
 | **RP-18** | **Clean Worktree Custody** | Work in disposable `.bare` worktrees with fetch refspecs; never `git stash`. | 2026-08-31 `fleet-cli` rescue & 2026-09-11 81 dangling tips. |
+| **RP-19** | **Evidence-Bound Release** | No release without verified GOT receipt; zero violated, all critical verified. | `got verify` gate in `release.yml`; `gotlense-web` Change Gate. |
 
 <!-- RUBRIC_CHECK: Chapter 3 conforms to RROM specification. -->

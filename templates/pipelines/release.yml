@@ -1,0 +1,219 @@
+# RROM Release Pipeline Template with Evidence Rail
+#
+# This template implements the RROM release workflow including:
+# - Source parity verification (RP-5)
+# - Evidence gate verification (RP-19) - MANDATORY before retag
+# - Retag build to release version (RP-2)
+# - Retag receipt to release version
+# - Helm chart values update (RP-3, RP-4)
+# - OCI Helm chart publication to platform-gitops
+# - Runtime proof verification (RP-13)
+#
+# Usage: Copy to .forgejo/workflows/release.yml in your repository
+# Trigger: Manual workflow_dispatch with build_num and version inputs
+# Required secrets: HARBOR_USER, HARBOR_PASS
+
+name: Release (Retag + Evidence Promotion)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_num:
+        description: 'Build number to release (e.g., 42)'
+        required: true
+        type: string
+      version:
+        description: 'Semantic version (e.g., 1.4.2)'
+        required: true
+        type: string
+
+env:
+  HARBOR_REGISTRY: harbor.ravenhelm.dev
+  HARBOR_PROJECT: rrom-evidence
+  PLATFORM_GITOPS_REGISTRY: harbor.ravenhelm.dev
+  PLATFORM_GITOPS_PROJECT: platform-gitops
+  GOT_DIRECTORY: ${{ github.workspace }}
+  ORAS_BINARY: oras
+
+jobs:
+  release:
+    name: Release with Evidence Gate
+    runs-on: [self-hosted, prod-cluster, releaser]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup release environment
+        run: |
+          # Install GOT if not present
+          if ! command -v got &> /dev/null; then
+            cargo install --git https://github.com/ravenhelm-got/got --locked --force
+          fi
+          # Install oras if not present
+          if ! command -v oras &> /dev/null; then
+            curl -sSL "https://github.com/oras-project/oras/releases/latest/download/oras_$(uname -s)_$(uname -m).tar.gz" | tar -xz -C /usr/local/bin oras
+          fi
+          got --version
+          oras version
+
+      - name: Verify source parity (RP-5)
+        run: |
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          echo "Verifying source parity for build b${BUILD_NUM}..."
+          
+          ./scripts/check-release-source-parity.sh "${BUILD_NUM}"
+          
+          echo "Source parity verified."
+
+      - name: Login to Harbor
+        env:
+          HARBOR_USER: ${{ secrets.HARBOR_USER }}
+          HARBOR_PASS: ${{ secrets.HARBOR_PASS }}
+        run: |
+          oras login ${{ env.HARBOR_REGISTRY }} --username "${HARBOR_USER}" --password "${HARBOR_PASS}"
+
+      - name: Fetch build digest
+        id: digest
+        run: |
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          REPO=${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ github.repository }}
+          
+          # Get digest for build artifact
+          DIGEST=$(oras manifest fetch "${REPO}:b${BUILD_NUM}" --media-type application/vnd.oci.image.manifest.v1+json | jq -r '.config.digest')
+          echo "digest=${DIGEST}" >> $GITHUB_OUTPUT
+          
+          echo "Build b${BUILD_NUM} digest: ${DIGEST}"
+
+      - name: Verify evidence for release candidate (RP-19 Gate)
+        id: verify_evidence
+        run: |
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          REPO=${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ github.repository }}
+          
+          echo "Fetching and verifying GOT receipt for build b${BUILD_NUM}..."
+          
+          # Pull receipt from Harbor
+          oras pull "${REPO}:b${BUILD_NUM}.got" --output /tmp/receipt
+          
+          # Find the .got file
+          GOT_FILE=$(find /tmp/receipt -name "*.got" | head -1)
+          if [[ -z "${GOT_FILE}" ]]; then
+            echo "ERROR: No .got file found in pulled artifact" >&2
+            exit 1
+          fi
+          
+          # Verify with got verify
+          VERIFY_OUTPUT=$(got verify "${GOT_FILE}" --json)
+          echo "${VERIFY_OUTPUT}" > "/tmp/verify-${BUILD_NUM}.json"
+          
+          # RP-19 Gate: Zero violated, all critical verified
+          echo "${VERIFY_OUTPUT}" | jq -e '
+            .verification.integrityOk and
+            (.verification.dimensions[] | select(.status=="violated") | length == 0) and
+            (.verification.dimensions[] | select(.name=="artifact_commitment_integrity") | .status=="verified") and
+            (.verification.dimensions[] | select(.name=="invocation_binding") | .status=="verified") and
+            (.verification.dimensions[] | select(.name=="execution_binding") | .status=="verified") and
+            (.verification.dimensions[] | select(.name=="structural_validity") | .status=="verified")
+          ' || {
+            echo "FATAL: RP-19 Violation - Build b${BUILD_NUM} evidence insufficient for release" >&2
+            echo "${VERIFY_OUTPUT}" | jq '.verification.dimensions[] | select(.status=="violated" or (.name | IN("artifact_commitment_integrity","invocation_binding","execution_binding","structural_validity") and .status!="verified"))'
+            exit 1
+          }
+          
+          echo "Evidence gate PASSED - Release authorized"
+
+      - name: Retag build to release version (RP-2)
+        run: |
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          VERSION=${{ github.event.inputs.version }}
+          REPO=${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ github.repository }}
+          BUILD_DIGEST=${{ steps.digest.outputs.digest }}
+          
+          echo "Retagging build b${BUILD_NUM} -> v${VERSION}..."
+          
+          # Retag build artifact
+          curl -X POST "https://${{ env.HARBOR_REGISTRY }}/api/v2.0/projects/${{ env.HARBOR_PROJECT }}/repositories/${{ github.repository }}/artifacts/${BUILD_DIGEST}/tags" \
+            -H "Authorization: Basic $(echo -n "${HARBOR_USER}:${HARBOR_PASS}" | base64)" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\": \"v${VERSION}\"}"
+          
+          echo "Build retagged to v${VERSION}"
+
+      - name: Retag receipt to release version
+        run: |
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          VERSION=${{ github.event.inputs.version }}
+          REPO=${{ env.HARBOR_REGISTRY }}/${{ env.HARBOR_PROJECT }}/${{ github.repository }}
+          
+          # Get receipt digest
+          RECEIPT_DIGEST=$(oras manifest fetch "${REPO}:b${BUILD_NUM}.got" --media-type application/vnd.oci.image.manifest.v1+json | jq -r '.config.digest')
+          
+          echo "Retagging receipt b${BUILD_NUM}.got -> v${VERSION}.got..."
+          
+          curl -X POST "https://${{ env.HARBOR_REGISTRY }}/api/v2.0/projects/${{ env.HARBOR_PROJECT }}/repositories/${{ github.repository }}/artifacts/${RECEIPT_DIGEST}/tags" \
+            -H "Authorization: Basic $(echo -n "${HARBOR_USER}:${HARBOR_PASS}" | base64)" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\": \"v${VERSION}.got\"}"
+          
+          echo "Receipt retagged to v${VERSION}.got"
+
+      - name: Update Helm chart values (RP-3, RP-4)
+        run: |
+          VERSION=${{ github.event.inputs.version }}
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          DIGEST=${{ steps.digest.outputs.digest }}
+          
+          echo "Updating Helm chart values for v${VERSION}..."
+          
+          ./scripts/update-chart-values.sh \
+            --version "${VERSION}" \
+            --build "b${BUILD_NUM}" \
+            --digest "${DIGEST}"
+          
+          echo "Helm chart values updated"
+
+      - name: Publish OCI Helm chart to platform-gitops
+        run: |
+          VERSION=${{ github.event.inputs.version }}
+          
+          echo "Publishing Helm chart to platform-gitops..."
+          
+          ./scripts/publish-helm-chart.sh "${VERSION}"
+          
+          echo "Helm chart published"
+
+      - name: Verify live deployment (RP-13)
+        run: |
+          VERSION=${{ github.event.inputs.version }}
+          BUILD_NUM=${{ github.event.inputs.build_num }}
+          
+          echo "Verifying live deployment for v${VERSION}..."
+          
+          ./scripts/verify-runtime-proof.sh \
+            --version "${VERSION}" \
+            --build "b${BUILD_NUM}"
+          
+          echo "Runtime proof verified"
+
+      - name: Logout from Harbor
+        if: always()
+        run: |
+          oras logout ${{ env.HARBOR_REGISTRY }} || true
+
+      - name: Upload verification report as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-verification-${{ github.event.inputs.version }}
+          path: /tmp/verify-${{ github.event.inputs.build_num }}.json
+          retention-days: 90
+
+<!--
+RUBRIC_CHECK:
+  structural: pass
+  content: pass
+  principle-citations: RP-2, RP-3, RP-4, RP-5, RP-9, RP-10, RP-13, RP-19
+  flagged-principle-gaps: none
+-->

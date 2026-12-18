@@ -38,7 +38,7 @@ Each chapter markdown file in `docs/chapters/` follows this structure:
 
 ---
 
-## 3. Canonical 16-Unit Ordering (14 Chapters + 2 Appendices)
+## 3. Canonical 17-Unit Ordering (15 Chapters + 2 Appendices)
 
 1. **Chapter 01**: What This Is and Who It's For (`01-what-this-is.md`)
 2. **Chapter 02**: The Core Axiom: Builds Are the Unit; Releases Are Names (`02-the-core-axiom.md`)
@@ -54,5 +54,6 @@ Each chapter markdown file in `docs/chapters/` follows this structure:
 12. **Chapter 12**: Code Host & Registry Integration (`12-code-host-and-registry-integration.md`)
 13. **Chapter 13**: Auditing, Provenance & Compliance: Cryptographic Custody and Provenance (`13-auditing-provenance-and-compliance.md`)
 14. **Chapter 14**: The Release Maturity Assessment: Assessing Your Release Debt (`14-the-assessment.md`)
-15. **Appendix A**: Formula Inreplace Playbook (`appendix-a-formula-inreplace-playbook.md`)
-16. **Appendix B**: The Vitki Reference Specification (`appendix-b-vitki-reference-specification.md`)
+15. **Chapter 15**: The Evidence Rail — GOT Receipts as Immutable Release Proof (`15-the-evidence-rail.md`)
+16. **Appendix A**: Formula Inreplace Playbook (`appendix-a-formula-inreplace-playbook.md`)
+17. **Appendix B**: The Vitki Reference Specification (`appendix-b-vitki-reference-specification.md`)

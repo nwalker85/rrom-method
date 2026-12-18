@@ -362,10 +362,33 @@ echo "PASS: All physical rails verified in lockstep convergence."
 
 One build on ingress. Three physical rails. Zero shadowed shims.
 
+---
+
+## The Fourth Rail: Evidence
+
+Chapters 5 and 6 established the **Artifact Surface** (Harbor as content-addressable vault) and the **Three Physical Rails** (GitOps, Tap, OTA). They govern *what* is built, *how* it is named, and *where* it is deployed.
+
+The **Evidence Rail** (Chapter 15) is the fourth rail: an immutable, content-addressable execution receipt bound to every build `:b<N>` in Harbor, captured by **Git Ontic Trace (GOT)**, verified by the independent `got verify` engine, and surfaced through the **gotlense-web** evidence console.
+
+| Rail | Artifact | Immutable Reference | Governance Principle |
+|------|----------|---------------------|---------------------|
+| **A: GitOps** | K8s manifests + Helm charts | Harbor digest `@sha256:...` | RP-9 |
+| **B: Tap** | Formula + bottle | Harbor digest `@sha256:...` | RP-7 |
+| **C: OTA** | Firmware bundle + manifest | Harbor digest `@sha256:...` | RP-8 |
+| **E: Evidence** | GOT receipt (`:b<N>.got`) | Harbor digest `@sha256:...` | RP-19 |
+
+Every build `:b<N>` produces **two immutable artifacts** in the same Harbor repository:
+1. The **build artifact** (image, chart, bottle, bundle) — the *what*
+2. The **GOT receipt** (`:b<N>.got`) — the *proof*
+
+The Evidence Rail closes the loop from `main` ingress to production pod. Without it, the release gate has only CI exit codes and Harbor 200 OK responses — the same signals that passed the `api-service-api :latest` auto-roll (2026-09-16) and the `DIS v1.8.0` fiction release (2026-10-09).
+
+See **Chapter 15: The Evidence Rail** for the complete doctrine, CI integration, and gotlense-web governance console.
+
 <!-- RUBRIC_CHECK:
   structural: pass
   content: pass
-  word-count: ~2350
-  principle-citations: RP-1, RP-2, RP-3, RP-4, RP-5, RP-6, RP-7, RP-8, RP-9, RP-10, RP-13, RP-14, RP-15, RP-18
+  word-count: ~2500
+  principle-citations: RP-1, RP-2, RP-3, RP-4, RP-5, RP-6, RP-7, RP-8, RP-9, RP-10, RP-13, RP-14, RP-15, RP-18, RP-19
   flagged-principle-gaps: none
 -->

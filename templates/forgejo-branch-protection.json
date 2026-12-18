@@ -1,0 +1,34 @@
+{
+  "description": "ForgeJo Branch Protection Rules for RROM Evidence Rail Enforcement",
+  "branch": "main",
+  "enable": true,
+  "protection_rules": {
+    "require_signed_commits": true,
+    "require_linear_history": true,
+    "require_status_checks": {
+      "strict": true,
+      "contexts": [
+        "Build All Rails + Evidence / verify evidence",
+        "Build All Rails + Evidence / build-all-rails"
+      ]
+    },
+    "dismiss_stale_reviews": true,
+    "require_code_owner_reviews": false,
+    "required_approving_review_count": 1,
+    "restrictions": {
+      "users": [],
+      "teams": ["maintainers"]
+    }
+  },
+  "required_status_checks": [
+    {
+      "context": "Build All Rails + Evidence / verify evidence",
+      "description": "RP-19 Gate: GOT verify passes with zero violated dimensions and all critical dimensions verified (artifact_commitment_integrity, invocation_binding, execution_binding, structural_validity)"
+    },
+    {
+      "context": "Build All Rails + Evidence / build-all-rails",
+      "description": "Complete build pipeline: builds all three physical rails, traces execution with GOT, pushes artifacts and receipts to Harbor rrom-evidence"
+    }
+  ],
+  "notes": "Apply via ForgeJo API or UI Settings > Branch Protection. The status check contexts match the job/step names in .forgejo/workflows/build.yml"
+}
